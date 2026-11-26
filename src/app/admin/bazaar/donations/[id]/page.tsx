@@ -198,7 +198,7 @@ export default async function AdminBazaarDonationDetail({ params }: { params: Pr
         </Card>
       ) : null}
 
-      {superAdmin && d.inbound && d.inbound.merchantConfirmedAt ? (
+      {superAdmin && d.inbound && d.inbound.merchantConfirmedAt && d.status !== 'CLOSED' ? (
         <Card className="mt-4">
           <CardTitle>입고일 정정(최고관리자)</CardTitle>
           <p className="mt-1 text-[12.5px] text-ink-500">지금 입고일 {kstDateKey(d.inbound.receivedAt)}. 기관이 검수를 확정한 뒤 입고일이 잘못된 것을 알았을 때만 고칩니다. 발급된 영수증의 기부일과 달라지면 무효 처리 후 재발급해야 종결할 수 있습니다.</p>

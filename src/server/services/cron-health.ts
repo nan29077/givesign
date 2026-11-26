@@ -23,7 +23,15 @@ export interface LateCronJob {
   reason: 'LATE' | 'FAILED';
 }
 
-export async function lateCronJobs(now = new Date()): Promise<LateCronJob[]> {
+/**
+ * 이 서버 프로세스가 뜬 시각. 서버가 꺼져 있던 시간은 배치 지연이 아니다(2026-11-27 점검 M-1 — PC 를 밤에 끄고
+ * 아침에 켜면 켠 직후 1분 안에 "배치 지연" 알림이 11건씩 가던 문제). 기동 뒤 max(주기×3, 5분)이 지나기 전에는 지연으로 보지 않는다.
+ * 외부 스케줄러(AWS)를 쓰면 기동 시각이 배치와 무관하지만, 기동 직후 주기의 3배 동안만 판정이 늦어질 뿐이다.
+ */
+export const PROCESS_STARTED_AT = new Date(Date.now() - Math.round(process.uptime() * 1000));
+
+export async function lateCronJobs(now = new Date(), opts: { processStartedAt?: Date } = {}): Promise<LateCronJob[]> {
+  const startedAt = opts.processStartedAt ?? PROCESS_STARTED_AT;
   const beats = await prisma.cronHeartbeat.findMany();
   const byName = new Map(beats.map((b) => [b.name, b]));
   const out: LateCronJob[] = [];
@@ -31,17 +39,20 @@ export async function lateCronJobs(now = new Date()): Promise<LateCronJob[]> {
     const h = byName.get(def.name);
     if (!h) continue;
     const last = h.lastFinishedAt ?? h.lastStartedAt;
-    const late = !last || now.getTime() - last.getTime() > def.intervalSec * 3000;
+    const limit = def.intervalSec * 3000;
+    // 기동 직후에는 최소 5분을 기다린다 — 15초 배치(emma-mo)는 3배가 45초라 내장 실행기가 첫 바퀴를 돌기 전에 걸렸다
+    const sinceStart = now.getTime() - startedAt.getTime();
+    const late = (!last || now.getTime() - last.getTime() > limit) && sinceStart > Math.max(limit, 300_000);
     if (late) out.push({ name: def.name, description: def.description, lastFinishedAt: h.lastFinishedAt, lastOk: h.lastOk, reason: 'LATE' });
     else if (h.lastOk === false) out.push({ name: def.name, description: def.description, lastFinishedAt: h.lastFinishedAt, lastOk: h.lastOk, reason: 'FAILED' });
   }
   return out;
 }
 
-export async function alertLateCronJobs(now = new Date()): Promise<number> {
+export async function alertLateCronJobs(now = new Date(), opts: { processStartedAt?: Date } = {}): Promise<number> {
   let sent = 0;
   try {
-    const late = await lateCronJobs(now);
+    const late = await lateCronJobs(now, opts);
     const day = kstDateKey(now);
     for (const j of late) {
       const key = `cron-alert:${j.name}:${j.reason}:${day}`;

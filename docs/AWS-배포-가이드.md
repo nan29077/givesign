@@ -156,7 +156,7 @@ CMD ["node", "server.js"]
 | 운영 방식 | 설정 | 할 일 |
 |---|---|---|
 | PC·단일 서버 | `CRON_RUNNER=internal`(기본) | 없음. 서버가 기동하면 내장 실행기(`src/server/cron-runner.ts`)가 등록부 주기대로 자기 배치 주소를 부른다. 정해진 시각 배치는 서버가 꺼져 있었으면 켜진 뒤 하루 안의 것만 한 번 따라잡는다 |
-| AWS(여러 인스턴스) | `CRON_RUNNER=external` | EventBridge Scheduler 에 등록. `npx tsx tools/cron-schedule.ts` 가 표를, `--aws` 가 등록 명령 초안을 출력한다. 헤더 `Authorization: Bearer ${CRON_SECRET}` |
+| AWS(여러 인스턴스) | `CRON_RUNNER=external` | EventBridge 규칙(일정식) + API 목적지로 등록(Scheduler 는 API 목적지를 대상으로 쓸 수 없다). `npx tsx tools/cron-schedule.ts` 가 표를, `--aws` 가 연결·API 목적지·규칙 등록 명령 초안을 출력한다(실계정 검증 전). 인증은 연결의 헤더 `Authorization: Bearer ${CRON_SECRET}`. 15초 주기 `emma-mo` 는 규칙으로 만들 수 없다 |
 | E2E·점검 | `CRON_RUNNER=off` | 배치를 손으로만 부른다 |
 
 - 겹쳐 불려도 배치마다 잠금이 한 번만 돌게 한다(internal 과 EventBridge 를 함께 켜도 중복 처리는 없지만 호출이 두 배가 된다 — 하나만 쓴다).

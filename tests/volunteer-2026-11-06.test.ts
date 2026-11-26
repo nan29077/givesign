@@ -254,7 +254,8 @@ describe('[2-1] 2026-11-06 점검 낮음 — 시작 전 출석 · 보관과 동�
 describe('[3] D-1 안내 대상 계산 (발송하지 않음)', () => {
   it('그 KST 날짜 00:00~24:00 에 시작하는 회차의 승인 신청만 고른다', async () => {
     const p = await openPosting();
-    const D = '2027-01-10';
+    // 회차 날짜가 지나면 신청이 거절돼 테스트가 날짜에 묶였다(2027-01 이후 실패, 2026-11-27 점검 L-1) — 먼 미래의 같은 요일(일)로.
+    const D = '2038-01-10';
     const mk = async (date: string, start: string, end: string) =>
       prisma.volunteerShift.create({
         data: {
@@ -264,10 +265,10 @@ describe('[3] D-1 안내 대상 계산 (발송하지 않음)', () => {
       });
     const midnight = await mk(D, '00:00', '01:00');
     const late = await mk(D, '23:30', '23:50');
-    const before = await mk('2027-01-09', '23:59', '23:59');
-    const after = await mk('2027-01-11', '00:00', '01:00');
+    const before = await mk('2038-01-09', '23:59', '23:59');
+    const after = await mk('2038-01-11', '00:00', '01:00');
     const archived = await mk(D, '12:00', '13:00');
-    expect(midnight.startsAt.toISOString()).toBe('2027-01-09T15:00:00.000Z');
+    expect(midnight.startsAt.toISOString()).toBe('2038-01-09T15:00:00.000Z');
 
     const ids: Record<string, string> = {};
     for (const [k, s] of Object.entries({ midnight, late, before, after, archived })) {
@@ -283,9 +284,9 @@ describe('[3] D-1 안내 대상 계산 (발송하지 않음)', () => {
     expect(rows.map((r) => r.applicationId)).toEqual([ids.midnight, ids.late]);
     expect(rows[0]).toMatchObject({ merchantId: fx.merchantId, merchantName: '테스트사회복지기관', shiftId: midnight.id, postingTitle: p.title });
     expect(rows[0]!.schedule).toBe('1/10(일) 00:00~01:00 · 복지관 1층');
-    expect(rows[0]!.startsAt.toISOString()).toBe('2027-01-09T15:00:00.000Z');
-    expect((await volunteerShiftsStartingOn('2027-01-09')).map((r) => r.applicationId)).toEqual([ids.before]);
-    await expect(volunteerShiftsStartingOn('2027/01/10')).rejects.toThrow();
+    expect(rows[0]!.startsAt.toISOString()).toBe('2038-01-09T15:00:00.000Z');
+    expect((await volunteerShiftsStartingOn('2038-01-09')).map((r) => r.applicationId)).toEqual([ids.before]);
+    await expect(volunteerShiftsStartingOn('2038/01/10')).rejects.toThrow();
   });
 });
 

@@ -41,10 +41,12 @@ export function residentHash(resident: string): string {
   return hmac(`resident:${resident}`);
 }
 
-function yearRange(taxYear: number) {
+function yearRange(taxYear: number, before?: Date | null) {
+  const end = new Date(`${taxYear + 1}-01-01T00:00:00+09:00`);
   return {
     gte: new Date(`${taxYear}-01-01T00:00:00+09:00`),
-    lt: new Date(`${taxYear + 1}-01-01T00:00:00+09:00`),
+    // before: 그 시각 전까지만(매월 발급 기관이 "지난달 말일까지" 만 묶게 — 2026-11-27 점검 M-2). 없으면 그해 전체.
+    lt: before && before < end ? before : end,
   };
 }
 
@@ -223,7 +225,7 @@ export async function purgeReceiptProfileForWithdrawal(
 // 발급 대상·발급
 // ---------------------------------------------------------------------------
 
-export async function eligibleCharges(merchantId: string, payerId: string, taxYear: number) {
+export async function eligibleCharges(merchantId: string, payerId: string, taxYear: number, before?: Date | null) {
   return prisma.charge.findMany({
     where: {
       merchantId,
@@ -231,7 +233,7 @@ export async function eligibleCharges(merchantId: string, payerId: string, taxYe
       isTest: false,
       status: { in: PAID_STATUSES },
       receiptId: null,
-      paidAt: yearRange(taxYear),
+      paidAt: yearRange(taxYear, before),
     },
     orderBy: { paidAt: 'asc' },
     select: { id: true, transactionNo: true, paidAt: true, amount: true },
@@ -248,20 +250,20 @@ export async function receiptIncludesOffline(merchantId: string): Promise<boolea
 }
 
 /** 영수증에 넣을 계좌이체 후원(확정·미발급·그해). 설정이 꺼져 있으면 빈 목록. */
-export async function eligibleOfflineDonations(merchantId: string, payerId: string, taxYear: number) {
+export async function eligibleOfflineDonations(merchantId: string, payerId: string, taxYear: number, before?: Date | null) {
   if (!(await receiptIncludesOffline(merchantId))) return [];
   return prisma.offlineDonation.findMany({
-    where: { merchantId, payerId, status: 'CONFIRMED', receiptId: null, donatedAt: yearRange(taxYear) },
+    where: { merchantId, payerId, status: 'CONFIRMED', receiptId: null, donatedAt: yearRange(taxYear, before) },
     orderBy: { donatedAt: 'asc' },
     select: { id: true, donatedAt: true, amount: true },
   });
 }
 
 /** 기관 콘솔용: 연도별 후원자별 미발급 합계와 발급 가능 여부(영수증 정보 등록 여부). */
-export async function receiptCandidates(merchantId: string, taxYear: number) {
+export async function receiptCandidates(merchantId: string, taxYear: number, opts: { before?: Date | null } = {}) {
   const groups = await prisma.charge.groupBy({
     by: ['payerId'],
-    where: { merchantId, isTest: false, status: { in: PAID_STATUSES }, receiptId: null, paidAt: yearRange(taxYear), payerId: { not: null } },
+    where: { merchantId, isTest: false, status: { in: PAID_STATUSES }, receiptId: null, paidAt: yearRange(taxYear, opts.before), payerId: { not: null } },
     _sum: { amount: true },
     _count: { _all: true },
   });
@@ -269,7 +271,7 @@ export async function receiptCandidates(merchantId: string, taxYear: number) {
   if (await receiptIncludesOffline(merchantId)) {
     const offline = await prisma.offlineDonation.groupBy({
       by: ['payerId'],
-      where: { merchantId, status: 'CONFIRMED', receiptId: null, donatedAt: yearRange(taxYear) },
+      where: { merchantId, status: 'CONFIRMED', receiptId: null, donatedAt: yearRange(taxYear, opts.before) },
       _sum: { amount: true },
       _count: { _all: true },
     });
@@ -360,6 +362,8 @@ export interface IssueReceiptInput {
   issuedBy: string;
   /** 문자 안내 생략(일괄 발급 때 기관이 끄는 경우) */
   silent?: boolean;
+  /** 이 시각 전의 후원만 묶는다(매월 발급 배치 = 이번 달 1일 0시 KST). 없으면 그해 전체. */
+  before?: Date | null;
 }
 
 export async function issueReceipt(input: IssueReceiptInput) {
@@ -367,9 +371,9 @@ export async function issueReceipt(input: IssueReceiptInput) {
     prisma.merchantProfile.findUnique({ where: { id: input.merchantId } }),
     prisma.payerProfile.findUnique({ where: { id: input.payerId } }),
     prisma.payerReceiptProfile.findUnique({ where: { payerId: input.payerId } }),
-    eligibleCharges(input.merchantId, input.payerId, input.taxYear),
+    eligibleCharges(input.merchantId, input.payerId, input.taxYear, input.before),
     // 계좌이체 후원(기관 설정 receipt_include_offline 을 켰을 때만, 끄면 빈 목록 — 2026-11-09 E)
-    eligibleOfflineDonations(input.merchantId, input.payerId, input.taxYear),
+    eligibleOfflineDonations(input.merchantId, input.payerId, input.taxYear, input.before),
   ]);
   if (!merchant) throw new ReceiptError('기관을 찾을 수 없습니다.');
   const readiness = issuerReadiness(merchant);
@@ -517,9 +521,9 @@ export async function issueReceiptsBulk(
   merchantId: string,
   taxYear: number,
   issuedBy: string,
-  opts: { deadline?: Date; skipPayers?: ReadonlySet<string>; now?: () => Date } = {},
+  opts: { deadline?: Date; skipPayers?: ReadonlySet<string>; now?: () => Date; before?: Date | null } = {},
 ) {
-  const all = await receiptCandidates(merchantId, taxYear);
+  const all = await receiptCandidates(merchantId, taxYear, { before: opts.before });
   const candidates = opts.skipPayers ? all.filter((c) => !opts.skipPayers!.has(c.payerId)) : all;
   const clock = opts.now ?? (() => new Date());
   const result = {
@@ -547,7 +551,7 @@ export async function issueReceiptsBulk(
       continue;
     }
     try {
-      const { receipt } = await issueReceipt({ merchantId, payerId: c.payerId, taxYear, issuedBy });
+      const { receipt } = await issueReceipt({ merchantId, payerId: c.payerId, taxYear, issuedBy, before: opts.before });
       result.issued += 1;
       result.details.push({ payerId: c.payerId, status: 'ISSUED', receiptNo: receipt.receiptNo });
     } catch (e) {

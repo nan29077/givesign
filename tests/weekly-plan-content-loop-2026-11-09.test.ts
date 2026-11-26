@@ -257,6 +257,9 @@ describe('주간 계획', () => {
     await prisma.contentItem.create({ data: { id: newId(), merchantId: fx.merchantId, campaignId: used.id, kind: 'IMAGE_FEED', status: 'ARCHIVED', title: 'x', provider: 'mock', createdBy: 't', createdAt: new Date('2026-11-12T00:00:00Z') } });
 
     const { plan } = await generateWeeklyPlan(fx.merchantId, MONDAY_0930);
+    // 계획은 고정된 주(2026-11-16)로 만들고 승인은 실제 시각에 한다 — 그 주가 지나면 승인 기한(주 끝)이 지나 테스트가 날짜에 묶였다
+    // (2026-11-23 부터 실패, 2026-11-27 점검 L-1). 기한만 앞으로 옮긴다(기한 검사는 approvals.ts 테스트가 따로 본다).
+    await prisma.approvalRequest.updateMany({ where: { subjectId: plan.id }, data: { expiresAt: new Date(Date.now() + 7 * 86_400_000) } });
     const sugg = plan.suggestions as unknown as StoredSuggestion[];
     const slot = sugg.find((s) => s.type === 'CONTENT_SLOT_ADD')!;
     const topic = sugg.find((s) => s.type === 'CONTENT_TOPIC')!;

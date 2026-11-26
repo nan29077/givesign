@@ -507,3 +507,16 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **바자회 알림**(`bazaar-notify.ts`): 단계마다 콘솔 알림, 기부자 문자는 정보성 3종만(`BAZAAR_VALUATION`·`BAZAAR_PLEDGE_REQUEST`·`BAZAAR_RECEIPT_ISSUED`). 업무 트랜잭션 뒤에 부르고 예외를 던지지 않는다. 매칭 기한 하루 전 재알림(제안당 1회), 1회 키는 `claimOnce`(system_setting).
 - **현물 기부자 영수증 정보**: 수집·이용 동의(`agree`) 필수 + `consent_record`(RECEIPT_ISSUANCE 판) + 감사로그(마스킹) + 하루 5회 시도(저장소 장애 때 닫힘). 기업 사업자등록번호는 검증 숫자(`isValidBusinessNo`). 본인인증 일치 확인은 현물 기부자 본인인증 연동 때.
 - 남김(2차): 영수증 정보 미등록자 연말 감사장(서식 문구가 "영수증을 따로 발급" 이라 별도 서식 필요).
+
+## 2026-11-27 전체 점검 조치
+
+테스트 `tests/fixes-2026-11-27.test.ts`(L-4 는 `tests/fixes-2026-11-13.test.ts` B-H1 정정 테스트 끝). 보고서 `docs/2026-11-27_전체점검_조치보고서.md`.
+
+- **배치 지연 판정은 기동 시각을 본다**(`cron-health.ts` `PROCESS_STARTED_AT`). 서버가 꺼져 있던 시간은 지연이 아니다 — 기동 뒤 max(주기×3, 5분)이 지나기 전에는 LATE 로 보지 않는다. 마지막 실행 실패(FAILED)는 기동 직후에도 알린다.
+- **매월 영수증은 이번 달 1일 0시(KST) 전 후원만** 묶는다(`issueReceiptsBulk(…, { before })` → `receiptCandidates`·`issueReceipt`·`yearRange(taxYear, before)`). 1~5일 매일 실행이 이번 달 후원을 날마다 따로 영수증으로 만들지 않게. `before` 를 주지 않는 호출(기관 대장 직접 발급·연간 승인 발급)은 예전처럼 연도 전체.
+- **내장 실행기의 따라잡기**(예정 시각에서 1시간 넘게 늦은 실행)는 KST 08~21시에만(`isCatchUpHour`). 밤에 켠 서버는 다음 날 08시에(하루 안이면) 돌린다. 제시각 실행은 제한 없음.
+- **저니 발송 예약이 `SENDING` 으로 남은 단계**(보내는 도중 프로세스 중단)는 다시 보내지 않고 같은 행을 `UNKNOWN` 으로 닫는다(문서 단계는 발급 dedupeKey 로 결과만 맞춤).
+- **종결(CLOSED)된 현물 기부 건은 입고일을 정정할 수 없다**(`correctInboundDate`, 관리자 화면도 정정 카드를 숨김).
+- **AWS 배치 등록은 EventBridge 규칙 + API 목적지**(`tools/cron-schedule.ts --aws`, 실계정 검증 전 초안). Scheduler 는 API 목적지를 대상으로 쓸 수 없다. 15초 `emma-mo` 는 규칙으로 만들 수 없어 출력에서 뺀다.
+- `effect`(prisma CLI → @prisma/config 하위, 마이그레이션·생성 도구에서만 쓰임)는 `overrides` 로 ^3.22.5 고정 — `npm audit` 0건. prisma 가 고친 판을 내면 지운다.
+- **날짜에 묶인 테스트를 만들지 않는다.** 고정 날짜의 데이터(주간 계획 주·은행 파일 견본·회차 날짜)를 실제 시각에 처리하는 테스트는 기한·귀속 연도를 데이터 쪽 시각에서 구하거나 먼 미래 날짜를 쓴다. 점검 때 시계를 +5일·+50일 옮겨 전체 테스트를 돌려 확인했다.

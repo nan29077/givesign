@@ -902,6 +902,8 @@ export async function correctInboundDate(donationId: string, adminUserId: string
     await lockDonation(tx, donationId);
     const d = await tx.inKindDonation.findUnique({ where: { id: donationId }, include: { inbound: true } });
     if (!d?.inbound) throw new BazaarError('입고가 등록된 기부 건만 입고일을 정정할 수 있습니다.');
+    // 종결된 건은 "영수증 정정 필요" 로 종결을 막을 수 없다 — 정정하려면 종결 전에(2026-11-27 점검 L-4).
+    if (d.status === S.CLOSED) throw new BazaarError('종결된 기부 건은 입고일을 정정할 수 없습니다. 입고일 정정은 종결 전에 해 주세요.');
     assertInboundDate(receivedAt, d.pledgedAt, { yearConfirmed: true });
     const before = kstDateKey(d.inbound.receivedAt);
     const after = kstDateKey(receivedAt);

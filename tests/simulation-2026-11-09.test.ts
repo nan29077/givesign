@@ -453,6 +453,9 @@ describe('시나리오 3: 은행 CSV 입금 대사 → 확정 → 영수증·법
     await Promise.all([1, 2].map(() => confirmDeposits(fx.merchantId, fx.merchantUserId, [{ depositId: byKey('김영희').id, candidateKey: `p:${kim.id}` }])));
     expect(await prisma.offlineDonation.count({ where: { status: 'CONFIRMED' } })).toBe(2);
     expect(await prisma.offlineDonation.count({ where: { depositId: byKey('김영희').id } })).toBe(1);
+    // 은행 파일 견본은 2026-10 거래라, 결제 건과 귀속 연도가 다른 해(2027 이후)에는 연도별 합계가 갈렸다(2026-11-27 점검 L-1).
+    // 확정분 기부일만 결제 건과 같은 해로 맞춘다(매칭·중복 판정은 위에서 이미 끝났다).
+    await prisma.offlineDonation.updateMany({ where: { merchantId: fx.merchantId }, data: { donatedAt: hongCharge.paidAt! } });
     expect(await prisma.domainEvent.count({ where: { type: 'offline.received' } })).toBe(2);
     await processDomainEvents();
 
@@ -536,7 +539,8 @@ describe('시나리오 4: 환불이 이어지는 일에서 빠진다', () => {
     const runsFor = (chargeId: string) => prisma.journeyRun.findFirstOrThrow({ where: { journeyKey: 'donation-thanks', subjectId: chargeId } });
     expect((await runsFor(aCamp.id)).status).toBe('AWAITING_APPROVAL');
     expect((await relationshipCandidates(fx.merchantId, ['ONE_TIME_TO_RECURRING'])).map((c) => c.payerId).sort()).toEqual([a.id, b.id].sort());
-    const year = Number(kstKey(Date.now()).slice(0, 4));
+    // 결제를 20일 앞으로 옮겼으므로 귀속 연도는 옮긴 결제 시각으로 정한다(1월 1~20일에 지난해가 된다 — 2026-11-27 점검 L-1)
+    const year = Number(kstKey((await prisma.charge.findUniqueOrThrow({ where: { id: aCamp.id } })).paidAt!.getTime()).slice(0, 4));
     const candA = async () => (await receiptCandidates(fx.merchantId, year)).find((c) => c.payerId === a.id);
     expect(await candA()).toMatchObject({ amount: 40000n, count: 2 });
     const funnelBefore = await funnelReport({ merchantId: fx.merchantId, since: new Date(Date.now() - 60 * DAY) });
@@ -753,6 +757,8 @@ describe('시나리오 7: 콘텐츠는 사람이 승인해야만 게시 예약�
     }));
     await setCampaignStatus(fx.merchantId, fresh.id, 'ACTIVE');
     const { plan } = await generateWeeklyPlan(fx.merchantId, new Date('2026-11-16T00:30:00Z'));
+    // 고정된 주의 계획을 실제 시각에 승인 — 승인 기한만 앞으로(2026-11-27 점검 L-1, 날짜에 묶인 테스트)
+    await prisma.approvalRequest.updateMany({ where: { subjectId: plan.id }, data: { expiresAt: new Date(Date.now() + 7 * 86_400_000) } });
     const topic = (plan.suggestions as unknown as StoredSuggestion[]).find((s) => s.type === 'CONTENT_TOPIC');
     expect(topic).toBeTruthy();
     const topicReq = await prisma.approvalRequest.findUniqueOrThrow({ where: { dedupeKey: weeklyApprovalKey(plan.id, topic!.key) } });

@@ -357,7 +357,7 @@ export async function advanceRun(runId: string, now = new Date()): Promise<{ sta
               if (step.kind === 'document') {
                 outcome = await step.run(env);
                 // 앞선 시도가 일시 오류로 끝났고 이번에 발급됐으면 예약 행을 완료로 맞춘다(2026-11-13 점검 A-M1).
-                if (outcome.type === 'done' && prev?.outcome === 'FAILED') {
+                if (outcome.type === 'done' && (prev?.outcome === 'FAILED' || prev?.outcome === 'SENDING')) {
                   await prisma.journeyStepLog.update({ where: { id: prev.id }, data: { outcome: 'DONE', sent: true, detail: outcome.detail?.slice(0, 300) ?? null } }).catch(() => undefined);
                   reservedId = prev.id;
                 } else if (outcome.type === 'done') outcome = { ...outcome, sent: false };
@@ -365,6 +365,12 @@ export async function advanceRun(runId: string, now = new Date()): Promise<{ sta
                 // 보내는 도중 예외 — 실제로 나갔는지 알 수 없다. 다시 보내지 않고 "결과 미확인" 으로 남긴다(2026-11-13 점검 A-M7).
                 outcome = { type: 'skip', detail: JOURNEY_UNKNOWN_DETAIL };
                 unknownResult = true;
+              } else if (prev?.outcome === 'SENDING') {
+                // 보내는 도중 프로세스가 멈춰 예약 행이 SENDING 으로 남았다(실행 선점이 풀려 다시 잡힘) — 예외와 같이 결과 미확인.
+                // 예약 행 자체를 UNKNOWN 으로 바꾸고 새 기록은 남기지 않는다(상한에는 그대로 센다 — 나갔을 수 있다). 2026-11-27 점검 L-3.
+                await prisma.journeyStepLog.updateMany({ where: { id: prev.id, outcome: 'SENDING' }, data: { outcome: 'UNKNOWN', detail: JOURNEY_UNKNOWN_DETAIL } });
+                outcome = { type: 'skip', detail: JOURNEY_UNKNOWN_DETAIL };
+                reservedId = prev.id;
               } else outcome = { type: 'skip', detail: '이미 보낸 단계' };
             } else if (r.type !== 'reserved') outcome = r;
             else {

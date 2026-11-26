@@ -115,10 +115,11 @@ describe('A-H1 배치 실행 보장', () => {
     await prisma.cronHeartbeat.create({ data: { name: 'events', lastStartedAt: new Date(now.getTime() - 10 * 60_000), lastFinishedAt: new Date(now.getTime() - 10 * 60_000), lastOk: true } });
     await prisma.cronHeartbeat.create({ data: { name: 'outbound', lastStartedAt: now, lastFinishedAt: now, lastOk: false } });
     await prisma.cronHeartbeat.create({ data: { name: 'cleanup', lastStartedAt: now, lastFinishedAt: now, lastOk: true } });
-    const late = await lateCronJobs(now);
+    const longAgo = { processStartedAt: new Date(now.getTime() - 3_600_000) };
+    const late = await lateCronJobs(now, longAgo);
     expect(late.map((l) => `${l.name}:${l.reason}`).sort()).toEqual(['events:LATE', 'outbound:FAILED']);
-    expect(await alertLateCronJobs(now)).toBe(2);
-    expect(await alertLateCronJobs(now)).toBe(0);
+    expect(await alertLateCronJobs(now, longAgo)).toBe(2);
+    expect(await alertLateCronJobs(now, longAgo)).toBe(0);
     expect(await prisma.notification.count({ where: { title: { startsWith: '배치' } } })).toBe(2);
   });
 });
@@ -403,6 +404,8 @@ describe('라이브 바자회 2026-11-13 조치', () => {
     expect(kstDateKey(again.donatedAt)).toBe(r.after);
     expect(await receiptCorrectionNeeded(donationId)).toBeNull();
     await closeDonation(donationId, adminA);
+    // 2026-11-27 점검 L-4: 종결된 건은 입고일을 정정할 수 없다(정정하면 "영수증 정정 필요" 가 생겨도 종결을 막을 수 없었다)
+    await expect(correctInboundDate(donationId, adminA, new Date(Date.now() - 6 * 86_400_000), '재정정')).rejects.toThrow(/종결/);
   });
 
   it('B-L4: 합격으로 고르고 합격 수량이 약정보다 적으면 거절, 지난 일시 편성 거절', async () => {

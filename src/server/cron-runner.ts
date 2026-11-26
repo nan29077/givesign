@@ -9,7 +9,7 @@ import { CRON_JOBS, type CronDef, type CronWhen } from '@/server/cron-registry';
  * 그래서 서버가 뜨면 이 실행기가 등록부(cron-registry.ts)의 주기대로 **자기 자신의 배치 주소를 HTTP 로 부른다**.
  *  - 인증·잠금·실행 기록은 라우트의 공용 runCronJob 이 그대로 맡는다(겹쳐 불려도 잠금이 막는다). 업무 코드를 직접 부르지 않는다.
  *  - CRON_RUNNER=internal(기본) | external(외부 스케줄러만 — AWS 등) | off. 테스트(Vitest)·빌드 중에는 돌지 않는다.
- *  - 정해진 시각 배치(매일 10:00 등)는 서버가 그 시각에 꺼져 있었다면 켜진 뒤 한 번 따라잡는다
+ *  - 정해진 시각 배치(매일 10:00 등)는 서버가 그 시각에 꺼져 있었다면 켜진 뒤 한 번 따라잡는다(1시간 넘게 늦은 따라잡기는 KST 08~21시에만)
  *    (마지막 실행 기록 cron_heartbeat.last_started_at 이 그 시각보다 이르면). 매월 1~5일처럼 날짜가 정해진 배치는 그날만.
  *  - 같은 프로세스에서 한 배치는 한 번에 하나만 부른다(앞선 호출이 끝나지 않았으면 건너뜀).
  */
@@ -64,7 +64,18 @@ export function isCronDue(when: CronWhen, now: Date, lastRun: Date | null): bool
   if (!at) return false;
   // 따라잡기는 하루 안의 것만(오래 꺼져 있던 서버가 켜지자마자 지난 몇 주 치를 한꺼번에 돌리지 않게 — 시각 배치는 한 번이면 된다)
   if (now.getTime() - at.getTime() > 24 * 3_600_000) return false;
-  return !lastRun || lastRun < at;
+  if (lastRun && lastRun >= at) return false;
+  // 예정 시각에서 1시간 넘게 늦은 "따라잡기" 는 낮(KST 08~21시)에만 한다(2026-11-27 점검 L-2). 예전에는 14시 정기 출금을 놓친
+  // 서버를 밤에 켜면 그때 출금과 결과 문자가 나갔다. 밤에 켜면 다음 날 08시에 따라잡는다(하루 안이면). 새벽 예정 배치(03시 등)는
+  // 제시각 실행이라 이 제한을 받지 않는다.
+  if (now.getTime() - at.getTime() > 3_600_000 && !isCatchUpHour(now)) return false;
+  return true;
+}
+
+/** 따라잡기를 해도 되는 시각(KST 08:00~20:59). */
+export function isCatchUpHour(now: Date): boolean {
+  const h = new Date(now.getTime() + KST).getUTCHours();
+  return h >= 8 && h < 21;
 }
 
 type RunnerState = { timer: ReturnType<typeof setInterval> | null; lastRun: Map<string, Date>; inFlight: Set<string>; seeded: boolean };

@@ -314,6 +314,7 @@ export async function runMonthlyReceipts(now = new Date(), opts: { merchantId?: 
   const merchants = await prisma.merchantProfile.findMany({
     where: { status: 'APPROVED', receiptCycle: 'MONTHLY', user: { status: 'ACTIVE', deletedAt: null }, ...(opts.merchantId ? { id: opts.merchantId } : {}) },
   });
+  const monthStart = monthRange(kstMonthKey(now)).start;
   for (const m of merchants) {
     out.merchants += 1;
     if (!(doneeVerified(m, now) && issuerReadiness(m).ok)) {
@@ -322,7 +323,9 @@ export async function runMonthlyReceipts(now = new Date(), opts: { merchantId?: 
     }
     for (const year of years) {
       try {
-        const r = await issueReceiptsBulk(m.id, year, 'SYSTEM');
+        // 이번 달 1일 0시(KST) 전 후원만 — 1~5일 매일 돌아도 이번 달 후원이 날마다 따로 영수증이 되지 않게(2026-11-27 점검 M-2).
+        // 이번 달 후원은 다음 달 실행이 함께 묶는다.
+        const r = await issueReceiptsBulk(m.id, year, 'SYSTEM', { before: monthStart });
         out.issued += r.issued;
         out.byMerchant.set(m.id, (out.byMerchant.get(m.id) ?? 0) + r.issued);
         out.skipped += r.skipped;
