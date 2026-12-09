@@ -64,6 +64,17 @@ export async function sendDonorEmailVerification(org: { id: string; code: string
   return r.ok;
 }
 
+/** 후원 회원 비밀번호 재설정 메일(2026-12-09). 실연동이 아니면 보내지 않고 false. 링크는 로그에 남기지 않는다. */
+export async function sendDonorPasswordResetMail(org: { code: string; displayName?: string }, to: string, token: string): Promise<boolean> {
+  if (!mailIsLive()) return false;
+  const name = org.displayName ?? '기관';
+  const link = `${base()}/donate/${org.code}/reset-password?token=${token}`;
+  const body = layout(`${name} 후원 회원 비밀번호 재설정`, ['아래 버튼을 눌러 새 비밀번호를 정해 주세요.', '링크는 1시간 동안 한 번만 쓸 수 있습니다. 직접 요청하지 않았다면 이 메일을 무시해 주세요.'], { href: link, label: '비밀번호 재설정' });
+  const r = await sendMail({ to, subject: `[${name}] 후원 회원 비밀번호 재설정`, ...body, tag: 'DONOR_PASSWORD_RESET' });
+  if (!r.ok) logger.error('후원 회원 비밀번호 재설정 메일 발송 실패', { code: r.code ?? null });
+  return r.ok;
+}
+
 export type DonorEmailVerifyResult = 'VERIFIED' | 'INVALID' | 'EXPIRED';
 
 /** 인증 링크 확인. 이 기관의 링크이고, 발급 당시 이메일이 지금 회원 이메일과 같을 때만 인증한다. */

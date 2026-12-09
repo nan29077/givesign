@@ -161,6 +161,10 @@ describe('MO 수신 → 결제 → 충전 반영 흐름', () => {
 
   it('[6] 짧은 시간 연속 결제은 속도 제한에 걸린다', async () => {
     await seedRegisteredPayer(fx.payerPhone);
+    // 속도 제한은 60초 고정 구간으로 센다. 구간이 바뀌는 순간에 걸치면 5건이 두 구간으로 나뉘어 4건이 승인된다
+    // (2026-12-09 전체 실행에서 1회 실패). 구간 끝이 가까우면 다음 구간이 시작될 때까지 기다린 뒤 보낸다.
+    const sec = new Date().getSeconds();
+    if (sec >= 52) await new Promise((r) => setTimeout(r, (61 - sec) * 1000));
     const results = [];
     for (let i = 0; i < 5; i += 1) {
       results.push(await inbound(moPayload({ to: fx.moNumber, text: `연속 ${i}` })));

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Bell, FileText, HandCoins, Receipt, Repeat } from 'lucide-react';
+import { Bell, FileText, HandCoins, HandHeart, Receipt, Repeat } from 'lucide-react';
+import { featureVolunteerEnabled } from '@/lib/env';
 import { loadDonorContext } from '../_shell';
 import { memberScope } from '@/server/services/donor-self-service';
 
@@ -16,11 +17,12 @@ export async function loadMemberSelf(code: string, path: string) {
   return { ctx, me: ctx.viewer, base, scope: scope && scope.via === 'MEMBER' ? scope : null };
 }
 
-export type MemberTab = 'home' | 'recurring' | 'settings' | 'receipts' | 'documents';
+export type MemberTab = 'home' | 'recurring' | 'settings' | 'receipts' | 'documents' | 'volunteer';
 
 const TABS: Array<{ key: MemberTab; path: string; label: string; icon: typeof Repeat }> = [
   { key: 'home', path: '', label: '후원 내역', icon: HandCoins },
   { key: 'recurring', path: '/recurring', label: '정기후원', icon: Repeat },
+  { key: 'volunteer', path: '/volunteer', label: '자원봉사', icon: HandHeart },
   { key: 'receipts', path: '/receipts', label: '영수증', icon: Receipt },
   { key: 'documents', path: '/documents', label: '받은 문서', icon: FileText },
   { key: 'settings', path: '/settings', label: '알림 설정', icon: Bell },
@@ -28,9 +30,11 @@ const TABS: Array<{ key: MemberTab; path: string; label: string; icon: typeof Re
 
 /** 회원 마이페이지 메뉴(큰 글자, 좁은 화면에서는 두 줄로 감김) */
 export function MemberMyNav({ base, active, color }: { base: string; active: MemberTab; color: string }) {
+  // 자원봉사 기능을 끈 운영에서는 탭도 닫는다(통합 마이페이지와 같은 기준).
+  const tabs = featureVolunteerEnabled() ? TABS : TABS.filter((t) => t.key !== 'volunteer');
   return (
-    <nav aria-label="후원 회원 메뉴" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-      {TABS.map((t) => {
+    <nav aria-label="후원 회원 메뉴" className={`grid grid-cols-3 gap-2 ${tabs.length >= 6 ? 'sm:grid-cols-6' : 'sm:grid-cols-5'}`}>
+      {tabs.map((t) => {
         const on = t.key === active;
         const Icon = t.icon;
         return (

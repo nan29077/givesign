@@ -18,6 +18,8 @@ export function TempPasswordButton({
   userId,
   label,
   disabled = false,
+  idField = 'userId',
+  withReason = false,
 }: {
   action: AdminServerAction;
   userId: string;
@@ -25,6 +27,10 @@ export function TempPasswordButton({
   label: string;
   /** 권한이 없으면 잠근다. 서버(issueTemporaryPasswordAction)도 같은 기준으로 막는다. */
   disabled?: boolean;
+  /** 대상 id 를 보낼 폼 필드 이름. 기관 후원 회원은 'memberId'. */
+  idField?: string;
+  /** 본인 확인 근거(사유) 입력칸을 함께 둔다(감사로그에 남긴다). */
+  withReason?: boolean;
 }) {
   const [state, formAction, pending] = React.useActionState(action, initialAdminState);
   const password = state.detail?.tempPassword;
@@ -45,7 +51,19 @@ export function TempPasswordButton({
       }}
       className="flex flex-col items-start gap-1"
     >
-      <input type="hidden" name="userId" value={userId} />
+      <input type="hidden" name={idField} value={userId} />
+      {withReason ? (
+        <input
+          name="reason"
+          required
+          minLength={2}
+          maxLength={200}
+          placeholder="본인 확인 근거 (필수)"
+          aria-label="본인 확인 근거"
+          disabled={disabled}
+          className="h-8 w-[220px] rounded-lg border border-ink-200 px-2 text-[12px] outline-none focus:border-brand-400 disabled:bg-ink-50"
+        />
+      ) : null}
       <Button type="submit" variant="secondary" size="sm" disabled={disabled || pending}>
         {pending ? '발급 중' : '임시 비밀번호'}
         <KeyRound size={15} strokeWidth={1.7} />

@@ -1,5 +1,6 @@
 'use server';
 
+import { DONATION_METHODS, DONATION_METHOD_LABEL, type DonationMethod } from '@/lib/donation-methods';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/server/db';
 import { writeAudit } from '@/server/auth';
@@ -368,6 +369,14 @@ export async function createFeePolicy(_prev: AdminActionState, fd: FormData): Pr
     assertMoneyAdmin(admin, '수수료 정책 변경은 재무/운영 권한에서만 가능합니다.');
     const scope = enumValue(fd, 'scope', ['GLOBAL', 'MERCHANT'] as const, '적용 범위');
     const merchantId = scope === 'MERCHANT' ? requiredId(fd, 'merchantId', '사회복지기관') : null;
+    // 후원방식(2026-12-09): 비우면 모든 방식의 기본 정책, 고르면 그 방식(문자·웹·정기)에만 적용한다.
+    // 후원방식별 요율은 최고관리자만 정한다.
+    const methodRaw = text(fd, 'donationMethod');
+    if (methodRaw !== '' && !(DONATION_METHODS as readonly string[]).includes(methodRaw)) throw new Error('후원방식 값이 올바르지 않습니다.');
+    const donationMethod = methodRaw === '' ? null : (methodRaw as DonationMethod);
+    if (donationMethod && admin.adminPermission !== 'SUPER_ADMIN') {
+      throw new Error('후원방식별 수수료율은 최고관리자만 정할 수 있습니다.');
+    }
     // 입력은 퍼센트("5.5"), 저장은 소수("0.055").
     const pgFeeRate = percentRate(fd, 'pgFeeRate', '결제');
     const platformFeeRate = percentRate(fd, 'platformFeeRate', '플랫폼');
@@ -375,7 +384,15 @@ export async function createFeePolicy(_prev: AdminActionState, fd: FormData): Pr
     const smsCost = money(fd, 'smsCost', '문자 원가');
     const vatIncluded = text(fd, 'vatIncluded') === 'on';
     // 지급일: 결제일 + N영업일. 전역 정책으로 일괄 지정하고 사회복지기관 정책으로 개별 조정한다.
-    const settlementDaysRaw = Number(text(fd, 'settlementDays') || '5');
+    // 후원방식별 정책은 요율만 정한다(지급일은 기본 정책을 따른다). 같은 범위의 기본 정책 값을 그대로 적어 둔다.
+    const baseForMethod = donationMethod
+      ? await prisma.feePolicy.findFirst({
+          where: { active: true, donationMethod: null, effectiveTo: null, OR: [{ scope, merchantId }, { scope: 'GLOBAL', merchantId: null }] },
+          orderBy: [{ scope: 'desc' }, { effectiveFrom: 'desc' }],
+          select: { settlementDays: true },
+        })
+      : null;
+    const settlementDaysRaw = donationMethod ? (baseForMethod?.settlementDays ?? 5) : Number(text(fd, 'settlementDays') || '5');
     // 0 을 허용하면 결제 당일이 그대로 지급일이 되고(addBusinessDays 는 count=0 이면 from 을 그대로 돌려준다),
     // 그 날이 주말·공휴일이어도 다음 영업일로 밀리지 않아 "정산일은 영업일" 불변식이 깨진다.
     // PG 로부터 정산받기 전에 플랫폼 자금으로 선지급하게 되므로 최소 1영업일을 강제한다.
@@ -410,14 +427,14 @@ export async function createFeePolicy(_prev: AdminActionState, fd: FormData): Pr
     // effectiveTo 조건이 없으면 이미 마감된 옛 정책의 종료일까지 새 시행일로 밀려
     // 지난 기간의 정책 이력이 소급 변조된다(어느 요율이 언제까지였는지가 어긋난다).
     const previous = await prisma.feePolicy.findMany({
-      where: { active: true, scope, merchantId, effectiveTo: null },
+      where: { active: true, scope, merchantId, donationMethod, effectiveTo: null },
       select: { id: true, pgFeeRate: true, platformFeeRate: true },
     });
 
     const created = await prisma.$transaction(async (tx) => {
       // 아직 시행되지 않은 예약 정책은 새 정책이 대체한다. 적용된 적이 없으므로 바로 마감한다.
       await tx.feePolicy.updateMany({
-        where: { active: true, scope, merchantId, effectiveTo: null, effectiveFrom: { gte: effectiveFrom } },
+        where: { active: true, scope, merchantId, donationMethod, effectiveTo: null, effectiveFrom: { gte: effectiveFrom } },
         data: { active: false, effectiveTo: effectiveFrom },
       });
       // 시행 중인 정책은 새 정책의 시행일까지 그대로 살려 둔다(이력 보존 + 공백 방지).
@@ -430,7 +447,7 @@ export async function createFeePolicy(_prev: AdminActionState, fd: FormData): Pr
       // active 는 "관리자가 수동으로 마감했는가" 만 뜻하고, 실제 적용 여부는
       // effectiveFrom / effectiveTo 로 판단한다(resolveFeePolicy 와 같은 기준).
       await tx.feePolicy.updateMany({
-        where: { active: true, scope, merchantId, effectiveTo: null, effectiveFrom: { lt: effectiveFrom } },
+        where: { active: true, scope, merchantId, donationMethod, effectiveTo: null, effectiveFrom: { lt: effectiveFrom } },
         data: { effectiveTo: effectiveFrom },
       });
       return tx.feePolicy.create({
@@ -438,6 +455,7 @@ export async function createFeePolicy(_prev: AdminActionState, fd: FormData): Pr
           id: newId(),
           scope,
           merchantId,
+          donationMethod,
           pgFeeRate,
           pgFixedFee,
           platformFeeRate,
@@ -456,9 +474,12 @@ export async function createFeePolicy(_prev: AdminActionState, fd: FormData): Pr
       targetType: 'FeePolicy',
       targetId: created.id,
       before: { closed: previous.map((p) => ({ id: p.id, pgFeeRate: p.pgFeeRate.toString(), platformFeeRate: p.platformFeeRate.toString() })) },
-      after: { scope, merchantId, pgFeeRate, pgFixedFee, platformFeeRate, smsCost, vatIncluded, settlementDays, effectiveFrom },
+      after: { scope, merchantId, donationMethod, pgFeeRate, pgFixedFee, platformFeeRate, smsCost, vatIncluded, settlementDays, effectiveFrom },
     });
     revalidatePath('/admin/fees');
+    if (donationMethod) {
+      return `${DONATION_METHOD_LABEL[donationMethod]} 수수료율을 등록했습니다. 같은 범위·같은 후원방식의 기존 정책은 마감 처리되었습니다.`;
+    }
     return `새 정산 정책을 등록했습니다(지급일 결제일 + ${settlementDays}영업일). 기존 정책은 마감 처리되었습니다.`;
   });
 }
@@ -470,6 +491,9 @@ export async function deactivateFeePolicy(_prev: AdminActionState, fd: FormData)
     const before = await prisma.feePolicy.findUnique({ where: { id } });
     if (!before) throw new Error('수수료 정책을 찾을 수 없습니다.');
     if (!before.active) throw new Error('이미 마감된 정책입니다.');
+    if (before.donationMethod && admin.adminPermission !== 'SUPER_ADMIN') {
+      throw new Error('후원방식별 수수료율은 최고관리자만 마감할 수 있습니다.');
+    }
 
     // 이미 종료일이 박힌 정책은 종료일을 건드리지 않는다(지난 이력을 늘리지 않기 위해).
     await prisma.feePolicy.update({
@@ -481,7 +505,7 @@ export async function deactivateFeePolicy(_prev: AdminActionState, fd: FormData)
       action: 'FEE_POLICY_DEACTIVATE',
       targetType: 'FeePolicy',
       targetId: id,
-      before: { active: true, scope: before.scope, merchantId: before.merchantId },
+      before: { active: true, scope: before.scope, merchantId: before.merchantId, donationMethod: before.donationMethod },
       after: { active: false },
     });
     revalidatePath('/admin/fees');

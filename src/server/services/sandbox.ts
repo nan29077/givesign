@@ -147,7 +147,7 @@ async function trimSandbox(merchantId: string) {
  *
  * 후원자가 수신번호로 문자를 보낸 상황을 만든다. 통신망을 거치지 않으며,
  * 결제는 아직 일어나지 않은 상태(PENDING_PAYMENT)로 남는다.
- * 실제 흐름과 같게, 이 시점에 "아직 결제되지 않았습니다" 안내 문자가 나갔을 것으로 기록한다.
+ * 실제 흐름과 같게, 이 시점에 "아직 후원되지 않았습니다" 안내 문자가 나갔을 것으로 기록한다.
  */
 export async function sandboxInjectMo(input: {
   merchantId: string;
@@ -188,7 +188,7 @@ export async function sandboxInjectMo(input: {
     direction: 'MT',
     phoneMasked: masked,
     templateCode: 'SELECT_AMOUNT',
-    body: `[기브싸인] ${input.merchantName} 결제를 진행합니다. 아직 결제되지 않았습니다. (샌드박스 — 실제로 발송되지 않았습니다)`,
+    body: `[기브싸인] ${input.merchantName} 후원을 진행합니다. 아직 후원되지 않았습니다. (샌드박스 — 실제로 발송되지 않았습니다)`,
     transactionNo,
   });
 

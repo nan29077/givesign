@@ -16,7 +16,7 @@ import { NextActionBadge } from '@/components/studio/next-action-card';
 
 export const dynamic = 'force-dynamic';
 
-const ROLES = ['all', 'DONOR', 'VOLUNTEER', 'BOTH', 'CONTACT'] as const;
+const ROLES = ['all', 'DONOR', 'VOLUNTEER', 'BOTH', 'CONTACT', 'MEMBER'] as const;
 
 /**
  * 후원자·자원봉사자 통합 관리.
@@ -51,13 +51,13 @@ export default async function StudioSupportersPage({ searchParams }: { searchPar
 
   const donors = all.filter((r) => r.role === 'DONOR' || r.role === 'BOTH').length;
   const volunteers = all.filter((r) => r.role === 'VOLUNTEER' || r.role === 'BOTH').length;
-  const roleTone: Record<SupporterRole, 'brand' | 'success' | 'warning' | 'neutral'> = { DONOR: 'brand', VOLUNTEER: 'success', BOTH: 'warning', CONTACT: 'neutral' };
+  const roleTone: Record<SupporterRole, 'brand' | 'success' | 'warning' | 'neutral'> = { DONOR: 'brand', VOLUNTEER: 'success', BOTH: 'warning', CONTACT: 'neutral', MEMBER: 'neutral' };
 
   return (
     <>
       <PageHeader
         title="후원자·봉사자 명단"
-        description="후원·정기 약정·자원봉사·기관 명단을 한 사람 기준으로 모아 봅니다. 세그먼트로 다음에 할 일을 고르세요. 전화번호 원문은 표시하지 않습니다."
+        description="후원·정기 약정·자원봉사·기관 명단·후원페이지 회원을 한 사람 기준으로 모아 봅니다. 세그먼트로 다음에 할 일을 고르세요. 전화번호 원문은 표시하지 않습니다."
         action={<Link href="/studio/donors" className="text-[13px] font-bold text-brand-700">후원자별 현황·회원</Link>}
       />
 
@@ -102,7 +102,7 @@ export default async function StudioSupportersPage({ searchParams }: { searchPar
           <Input name="q" defaultValue={q} aria-label="후원자·봉사자 명단 검색" placeholder="이름 · 번호 끝자리 · 태그" />
           <Select name="role" aria-label="구성원 구분" defaultValue={role}>
             <option value="all">구분 전체</option>
-            {(['DONOR', 'VOLUNTEER', 'BOTH', 'CONTACT'] as const).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+            {(['DONOR', 'VOLUNTEER', 'BOTH', 'CONTACT', 'MEMBER'] as const).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </Select>
           <button className="h-12 rounded-xl bg-ink-900 px-5 text-[14px] font-extrabold text-white">조회</button>
         </form>
@@ -131,6 +131,7 @@ export default async function StudioSupportersPage({ searchParams }: { searchPar
                   <span className="font-semibold text-ink-900">{displayPayerName(r.name)}</span>
                   <span className="ml-2 font-mono text-[12px] text-ink-400">{r.phoneMasked}</span>
                   {r.mergedCount ? <Badge tone="neutral" className="ml-1.5">병합됨</Badge> : null}
+                  {r.member && r.role !== 'MEMBER' ? <Badge tone="success" className="ml-1.5">회원</Badge> : null}
                   {r.tags.map((t) => <Badge key={t} className="ml-1.5">{t}</Badge>)}
                   {consented(r) ? <Badge tone="success" className="ml-1.5">소식 수신 동의</Badge> : null}
                 </Td>

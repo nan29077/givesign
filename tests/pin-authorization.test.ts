@@ -75,7 +75,7 @@ describe('PIN 인증 결제 흐름 (CONFIRM_LINK 기본 경로)', () => {
     // (안내 문구는 사회복지기관이 바꿀 수 있으므로 템플릿 코드로 찾는다)
     const select = readMockOutbox(3).find((m) => m.template === 'SELECT_AMOUNT');
     expect(select).toBeDefined();
-    expect(select!.text).toContain('아직 결제되지 않았습니다');
+    expect(select!.text).toContain('아직 후원되지 않았습니다');
     expect(await prisma.mtOutboundMessage.count({ where: { templateCode: 'PIN_REQUEST' } })).toBe(0);
 
     // 문자 이력에는 링크가 마스킹되어 남는다
@@ -112,7 +112,8 @@ describe('PIN 인증 결제 흐름 (CONFIRM_LINK 기본 경로)', () => {
     expect(after.callbackCount).toBe(1);
 
     // 완료 안내 문자
-    expect(readMockOutbox(5).some((m) => m.text.includes('결제'))).toBe(true);
+    // (2026-12-09) 안내 문자가 후원 용어로 바뀌어 '결제' 글자 대신 완료 안내 템플릿으로 확인한다.
+    expect(readMockOutbox(5).some((m) => m.template === 'CHARGE_SUCCESS')).toBe(true);
   });
 
   it('[4] 콜백이 중복으로 와도 결제는 1회만 이루어진다', async () => {

@@ -33,7 +33,7 @@ export default async function DonorRecurringPage({ params }: { params: Promise<{
           <NeedPhoneNotice base={base} />
         ) : data.items.length === 0 ? (
           <div className="rounded-[24px] border border-ink-100 bg-white p-5 text-[16px] leading-relaxed text-ink-700">
-            이 기관에 등록된 정기후원이 없습니다. <Link href={base} className="font-bold underline" style={{ color: ctx.color }}>후원페이지에서 매월 후원하기</Link>
+            이 기관에 등록된 정기후원이 없습니다. <Link href={`${base}/my/recurring/new`} className="font-bold underline" style={{ color: ctx.color }}>매월 후원 신청하기</Link>
           </div>
         ) : (
           <>

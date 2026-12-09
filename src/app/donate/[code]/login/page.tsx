@@ -51,6 +51,9 @@ export default async function DonorLoginPage({ params, searchParams }: { params:
             <DonorTestLoginButton code={ctx.org.code} next={next} />
           </div>
         ) : null}
+        <p className="mt-4 text-center text-[13px] text-ink-500">
+          <Link href={`${base}/reset-password`} className="font-bold underline">비밀번호를 잊으셨나요?</Link>
+        </p>
         <p className="mt-5 text-center text-[13px] text-ink-500">
           아직 회원이 아니신가요?{' '}
           <Link href={`${base}/signup?next=${encodeURIComponent(next)}`} className="font-extrabold underline" style={{ color: ctx.color }}>

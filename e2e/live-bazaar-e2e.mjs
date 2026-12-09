@@ -221,7 +221,8 @@ try {
     await go(admin, '/admin/bazaar/lives');
     const f = admin.locator('form', { has: admin.getByRole('button', { name: '편성 제안' }) });
     await f.locator('input[name=title]').fill('햇살 나눔 바자회 1회');
-    await f.locator('input[name=scheduledAt]').fill('2026-12-01T19:00');
+    // 편성은 앞으로의 일시만 받는다. 고정 날짜를 쓰면 그 날이 지난 뒤부터 이 단계가 실패한다(2026-12-09 점검 L-2) — 항상 30일 뒤 19시.
+    await f.locator('input[name=scheduledAt]').fill(`${new Date(Date.now() + 30 * 86_400_000 + 9 * 3_600_000).toISOString().slice(0, 10)}T19:00`);
     await f.locator('input[name=broadcastUrl]').fill('https://sellerbricks.co.kr/live/demo');
     await submit(admin, '편성 제안', '편성을 등록했습니다');
   });

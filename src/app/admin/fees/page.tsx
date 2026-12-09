@@ -11,6 +11,8 @@ import { requireAdmin } from '@/server/auth';
 import { formatWon, formatNumber, ratePercent } from '@/lib/money';
 import { computeFees } from '@/server/services/settlement';
 import { formatKst, kstDateKey } from '@/lib/datetime';
+import { DONATION_METHODS, DONATION_METHOD_LABEL, donationMethodLabel } from '@/lib/donation-methods';
+import { resolveCardFeePolicy } from '@/server/services/card-fees';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,14 +27,16 @@ export default async function AdminFeesPage({
   const me = await requireAdmin();
   // 서버 액션과 같은 기준으로 화면의 변경 컨트롤을 잠근다(눌러야 알게 되는 죽은 버튼 방지).
   const canEdit = canManageMoney(me.adminPermission);
+  // 후원방식별 수수료율은 최고관리자만 정한다(서버 액션과 같은 기준).
+  const canEditMethod = me.adminPermission === 'SUPER_ADMIN';
 
   const sp = await searchParams;
-  const [policies, { merchants, truncated: merchantsTruncated }] = await Promise.all([
+  const [policies, { merchants, truncated: merchantsTruncated }, cardGlobal] = await Promise.all([
     prisma.feePolicy.findMany({
       orderBy: [{ active: 'desc' }, { effectiveFrom: 'desc' }],
       take: 100,
       select: {
-        id: true, scope: true, merchantId: true, pgFeeRate: true, pgFixedFee: true,
+        id: true, scope: true, merchantId: true, donationMethod: true, pgFeeRate: true, pgFixedFee: true,
         platformFeeRate: true, smsCost: true, vatIncluded: true, settlementDays: true, active: true,
         effectiveFrom: true, effectiveTo: true, createdAt: true,
         merchant: { select: { id: true, displayName: true, code: true } },
@@ -40,6 +44,8 @@ export default async function AdminFeesPage({
     }),
     // 선택 상자용 기관은 상한까지만(기관이 수천이면 화면이 느려진다). 미리 고른 기관은 항상 포함한다.
     merchantSelectOptions({ include: [sp.merchantId] }),
+    // 카드 결제 요율은 별도 표(card_fee_policy)다. 후원방식별 현황에 함께 보여 주기만 한다.
+    resolveCardFeePolicy('').catch(() => null),
   ]);
 
   // 적용 여부는 active 플래그가 아니라 시행 기간으로 판단한다.
@@ -51,7 +57,12 @@ export default async function AdminFeesPage({
     p.active && p.effectiveFrom <= now && (p.effectiveTo === null || p.effectiveTo > now);
   const isScheduled = (p: { active: boolean; effectiveFrom: Date }) => p.active && p.effectiveFrom > now;
 
-  const activeGlobal = policies.find((p) => isEffective(p) && p.scope === 'GLOBAL');
+  // 기본 정책 = 후원방식이 비어 있는 정책. 후원방식별 정책은 그 방식의 요율만 바꾼다.
+  const activeGlobal = policies.find((p) => isEffective(p) && p.scope === 'GLOBAL' && !p.donationMethod);
+  const methodRows = DONATION_METHODS.map((m) => {
+    const own = policies.find((p) => isEffective(p) && p.scope === 'GLOBAL' && p.donationMethod === m);
+    return { method: m, own, applied: own ?? activeGlobal ?? null };
+  });
   const activeMerchantCount = policies.filter((p) => isEffective(p) && p.scope === 'MERCHANT').length;
   const scheduledCount = policies.filter(isScheduled).length;
   // 없는 사회복지기관 ID 가 들어오면 무시한다(선택 안 됨).
@@ -128,6 +139,47 @@ export default async function AdminFeesPage({
         </div>
       </Card>
 
+      <Card className="mt-4">
+        <CardTitle>후원방식별 현재 요율 (전역)</CardTitle>
+        <p className="mt-1 text-[12px] leading-relaxed text-ink-400">
+          후원방식마다 요율을 따로 정할 수 있습니다. 따로 정하지 않은 방식은 기본 정책을 따릅니다. 기관 개별 정책이
+          있으면 그 기관에는 개별 정책이 먼저 적용됩니다(기관·방식 → 기관·기본 → 전역·방식 → 전역·기본).
+          후원방식별 요율은 최고관리자만 정할 수 있고, 수수료는 후원자 화면에 표시되지 않습니다.
+        </p>
+        <Table className="mt-3 min-w-[560px]">
+          <thead>
+            <tr>
+              <Th>후원방식</Th>
+              <Th className="text-right">결제 수수료</Th>
+              <Th className="text-right">플랫폼 수수료</Th>
+              <Th>부가세</Th>
+              <Th>적용 정책</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {methodRows.map((r) => (
+              <tr key={r.method}>
+                <Td className="font-semibold">{DONATION_METHOD_LABEL[r.method]}</Td>
+                <Td className="text-right tabular-nums">{r.applied ? ratePercent(r.applied.pgFeeRate.toString()) : '1.80%'}</Td>
+                <Td className="text-right tabular-nums">{r.applied ? ratePercent(r.applied.platformFeeRate.toString()) : '15.00%'}</Td>
+                <Td>{(r.applied ? r.applied.vatIncluded : true) ? '포함' : '별도'}</Td>
+                <Td>{r.own ? <Badge tone="brand">방식별 정책</Badge> : r.applied ? <Badge tone="neutral">기본 정책</Badge> : <Badge tone="warning">코드 기본값</Badge>}</Td>
+              </tr>
+            ))}
+            <tr>
+              <Td className="font-semibold">카드 후원</Td>
+              <Td className="text-right tabular-nums">{cardGlobal ? ratePercent(cardGlobal.pgFeeRate.toString()) : '-'}</Td>
+              <Td className="text-right tabular-nums">{cardGlobal ? ratePercent(cardGlobal.platformFeeRate.toString()) : '-'}</Td>
+              <Td>{cardGlobal ? (cardGlobal.vatIncluded ? '포함' : '별도') : '-'}</Td>
+              <Td>
+                {cardGlobal ? <Badge tone="brand">카드 정책</Badge> : <Badge tone="neutral">미등록(카드 후원 닫힘)</Badge>}{' '}
+                <Link href="/admin/site-settings" className="text-[12px] font-semibold text-brand-700 underline">카드 요율은 사이트 설정에서</Link>
+              </Td>
+            </tr>
+          </tbody>
+        </Table>
+      </Card>
+
       <div className="mt-4">
       <Notice tone="warning" title="정책 변경은 과거 거래에 소급되지 않습니다">
         수수료는 결제 승인 시점의 활성 정책으로 계산되어 정산 원장에 확정 기록됩니다. 새 정책을 등록해도 이미 쌓인
@@ -139,7 +191,7 @@ export default async function AdminFeesPage({
         <Card>
           <CardTitle>새 정책 등록</CardTitle>
           <p className="mt-1 mb-3 text-[12px] leading-relaxed text-ink-400">
-            같은 적용 범위의 기존 활성 정책은 자동으로 마감 처리됩니다.
+            같은 적용 범위·같은 후원방식의 기존 활성 정책은 자동으로 마감 처리됩니다.
           </p>
           <ActionForm disabled={!canEdit} action={createFeePolicy} submitLabel="정책 등록" confirm="새 수수료 정책을 등록하고 기존 정책을 마감합니다.">
             <AdminField label="적용 범위">
@@ -151,6 +203,17 @@ export default async function AdminFeesPage({
             <AdminField label="사회복지기관" hint="적용 범위가 사회복지기관일 때만 사용됩니다. 개별 정책이 전역 정책보다 우선합니다.">
               <AdminSelect name="merchantId" defaultValue={presetMerchant ?? ''}>
                 <MerchantOptions merchants={merchants} allLabel="선택 안 함" truncated={merchantsTruncated} />
+              </AdminSelect>
+            </AdminField>
+            <AdminField
+              label="후원방식"
+              hint={canEditMethod ? '방식을 고르면 그 방식에만 적용됩니다. 요율만 적용되고 지급일·문자 원가는 기본 정책을 따릅니다.' : '후원방식별 요율은 최고관리자만 정할 수 있습니다.'}
+            >
+              <AdminSelect name="donationMethod" defaultValue="">
+                <option value="">전체(기본 정책)</option>
+                {DONATION_METHODS.map((m) => (
+                  <option key={m} value={m} disabled={!canEditMethod}>{DONATION_METHOD_LABEL[m]}</option>
+                ))}
               </AdminSelect>
             </AdminField>
             <div className="grid grid-cols-2 gap-2">
@@ -203,10 +266,11 @@ export default async function AdminFeesPage({
           {policies.length === 0 ? (
             <EmptyState title="등록된 수수료 정책이 없습니다" description="정책이 없으면 코드 기본값(1.8% / 15%)이 적용됩니다." />
           ) : (
-            <Table className="min-w-[900px]">
+            <Table className="min-w-[1000px]">
               <thead>
                 <tr>
                   <Th>적용 범위</Th>
+                  <Th>후원방식</Th>
                   <Th className="text-right">결제 수수료</Th>
                   <Th className="text-right">고정비</Th>
                   <Th className="text-right">플랫폼 수수료</Th>
@@ -232,12 +296,13 @@ export default async function AdminFeesPage({
                         <span className="text-ink-300">-</span>
                       )}
                     </Td>
+                    <Td className="whitespace-nowrap">{p.donationMethod ? <Badge tone="warning">{donationMethodLabel(p.donationMethod)}</Badge> : <span className="text-ink-500">전체(기본)</span>}</Td>
                     <Td className="text-right tabular-nums">{ratePercent(p.pgFeeRate.toString())}</Td>
                     <Td className="text-right tabular-nums">{formatWon(p.pgFixedFee)}</Td>
                     <Td className="text-right tabular-nums">{ratePercent(p.platformFeeRate.toString())}</Td>
-                    <Td className="text-right tabular-nums">{formatWon(p.smsCost)}</Td>
+                    <Td className="text-right tabular-nums">{p.donationMethod ? <span className="text-ink-300">기본 정책</span> : formatWon(p.smsCost)}</Td>
                     <Td>{p.vatIncluded ? '포함' : '별도'}</Td>
-                    <Td className="text-right tabular-nums">D+{p.settlementDays}</Td>
+                    <Td className="text-right tabular-nums">{p.donationMethod ? <span className="text-ink-300">기본 정책</span> : `D+${p.settlementDays}`}</Td>
                     <Td className="whitespace-nowrap text-[12px]">
                       {formatKst(p.effectiveFrom, false)}
                       <span className="block text-ink-400">~ {p.effectiveTo ? formatKst(p.effectiveTo, false) : '현재'}</span>
@@ -253,7 +318,7 @@ export default async function AdminFeesPage({
                     </Td>
                     <Td>
                       {p.active ? (
-                        <ActionButton disabled={!canEdit}
+                        <ActionButton disabled={!canEdit || (Boolean(p.donationMethod) && !canEditMethod)}
                           action={deactivateFeePolicy}
                           values={{ id: p.id }}
                           label="마감"

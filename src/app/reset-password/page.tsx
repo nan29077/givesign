@@ -4,6 +4,10 @@ import { PublicShell } from '@/components/layout/public-shell';
 import { PageHeader } from '@/components/public/page-header';
 import { RequestResetForm } from '@/components/public/password-reset-forms';
 
+// 공용 셸이 요청마다 설정(DB)을 읽는다. 선언이 없으면 빌드가 이 화면을 미리 그리려다 DB 에 붙지 못해 실패한다
+// (DB 없이 이미지를 빌드하는 배포 — 2026-12-09 점검 M-5).
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: '비밀번호 재설정',
   description: '가입한 이메일로 비밀번호 재설정 링크를 받습니다.',

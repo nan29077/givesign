@@ -22,10 +22,11 @@ import { importDuplicateCandidates } from './supporter-import-check';
  *  - dormant          : 6개월 이상 후원 없음(정기 약정 없음)
  *  - recurring        : 진행 중 정기 약정
  *  - contact_only     : 기관 명단에만 있고 아직 후원·봉사 없음
+ *  - member_only      : 후원페이지 회원으로 가입만 하고 아직 후원·봉사 없음(2026-12-09 — 회원도 같은 명단에서 본다)
  */
 
-export type SupporterRole = 'DONOR' | 'VOLUNTEER' | 'BOTH' | 'CONTACT';
-export const SEGMENTS = ['all', 'repeat_no_pledge', 'volunteer_only', 'dormant', 'recurring', 'contact_only'] as const;
+export type SupporterRole = 'DONOR' | 'VOLUNTEER' | 'BOTH' | 'CONTACT' | 'MEMBER';
+export const SEGMENTS = ['all', 'repeat_no_pledge', 'volunteer_only', 'dormant', 'recurring', 'contact_only', 'member_only'] as const;
 export type Segment = (typeof SEGMENTS)[number];
 
 export const SEGMENT_LABEL: Record<Segment, string> = {
@@ -35,6 +36,7 @@ export const SEGMENT_LABEL: Record<Segment, string> = {
   dormant: '6개월 이상 후원 없음',
   recurring: '정기후원 중',
   contact_only: '명단만 있음',
+  member_only: '회원 가입만 함 (후원·봉사 전)',
 };
 
 export const ROLE_LABEL: Record<SupporterRole, string> = {
@@ -42,6 +44,7 @@ export const ROLE_LABEL: Record<SupporterRole, string> = {
   VOLUNTEER: '봉사자',
   BOTH: '후원·봉사',
   CONTACT: '명단',
+  MEMBER: '회원',
 };
 
 export interface SupporterRow {
@@ -65,10 +68,12 @@ export interface SupporterRow {
   /** 기관 통장 계좌이체 확정분(입금 맞추기, 2026-11-09 E). totalAmount(기브싸인 결제)와 합치지 않고 따로 센다. */
   offlineAmount: bigint;
   offlineCount: number;
+  /** 이 기관 후원페이지 회원(DonorMember, 정상 상태)인지. 휴대폰 인증으로 이어진 후원자 행이거나 회원만 있는 행. */
+  member: boolean;
 }
 
 export async function listSupporters(merchantId: string, now = new Date()): Promise<SupporterRow[]> {
-  const [sums, oneTime, firstCharges, recurring, apps, acts, contacts, offline] = await Promise.all([
+  const [sums, oneTime, firstCharges, recurring, apps, acts, contacts, offline, members] = await Promise.all([
     prisma.charge.groupBy({
       by: ['payerId'],
       where: { merchantId, isTest: false, status: { in: PAID_STATUSES }, payerId: { not: null } },
@@ -111,6 +116,13 @@ export async function listSupporters(merchantId: string, now = new Date()): Prom
       _sum: { amount: true },
       _count: { _all: true },
       _max: { donatedAt: true },
+    }),
+    // 후원페이지 회원(정상). 휴대폰을 인증했으면 그 번호의 후원자 행에 "회원" 표시를 붙이고, 아직 후원·봉사가 없으면 회원 행으로 따로 보인다.
+    prisma.donorMember.findMany({
+      where: { merchantId, status: 'ACTIVE' },
+      select: { id: true, name: true, phoneMasked: true, phoneHash: true, phoneVerifiedAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: 2000,
     }),
   ]);
 
@@ -191,6 +203,17 @@ export async function listSupporters(merchantId: string, now = new Date()): Prom
   const contactByPayer = new Map<string, (typeof contacts)[number]>();
   for (const c of contacts) if (c.payerId && !contactByPayer.has(canon(c.payerId))) contactByPayer.set(canon(c.payerId), c);
   const dormantBefore = addDays(now, -183).getTime();
+  // 회원 → (인증한 번호의) 후원자. 병합된 후원자는 대상 후원자로 본다.
+  const memberHashes = members.filter((m) => m.phoneHash && m.phoneVerifiedAt).map((m) => m.phoneHash!);
+  const memberPayers = memberHashes.length
+    ? await prisma.payerProfile.findMany({ where: { phoneHash: { in: memberHashes } }, select: { id: true, phoneHash: true, mergedIntoId: true } })
+    : [];
+  const payerByHash = new Map(memberPayers.map((p) => [p.phoneHash, p.mergedIntoId ?? p.id]));
+  const memberPayerIds = new Set<string>();
+  for (const m of members) {
+    const pid = m.phoneHash && m.phoneVerifiedAt ? payerByHash.get(m.phoneHash) : undefined;
+    if (pid) memberPayerIds.add(canon(pid));
+  }
 
   const rows: SupporterRow[] = [];
   for (const id of ids) {
@@ -231,6 +254,7 @@ export async function listSupporters(merchantId: string, now = new Date()): Prom
       mergedCount: mergedCount.get(id) ?? 0,
       offlineAmount: off?.amount ?? 0n,
       offlineCount: off?.count ?? 0,
+      member: memberPayerIds.has(id),
     });
   }
   for (const c of contacts) {
@@ -254,6 +278,35 @@ export async function listSupporters(merchantId: string, now = new Date()): Prom
       mergedCount: 0,
       offlineAmount: 0n,
       offlineCount: 0,
+      member: Boolean(c.payerId && memberPayerIds.has(canon(c.payerId))),
+    });
+  }
+  // 회원만 있는 행: 가입은 했지만 이 기관에 후원·약정·봉사 기록이 아직 없는 회원(휴대폰 인증 전 포함).
+  // 후원자 상세(/studio/donors/[id])는 이 기관과 이어진 후원자만 열리므로 payerId 는 비워 둔다.
+  const contactPayerIds = new Set(contacts.filter((c) => c.payerId).map((c) => canon(c.payerId!)));
+  for (const m of members) {
+    const pid = m.phoneHash && m.phoneVerifiedAt ? payerByHash.get(m.phoneHash) : undefined;
+    if (pid && (ids.has(canon(pid)) || contactPayerIds.has(canon(pid)))) continue;
+    rows.push({
+      key: `m:${m.id}`,
+      payerId: null,
+      contactId: null,
+      name: m.name,
+      phoneMasked: m.phoneMasked ?? '',
+      role: 'MEMBER',
+      totalAmount: 0n,
+      donationCount: 0,
+      oneTimeCount: 0,
+      lastDonatedAt: null,
+      firstSource: null,
+      recurring: null,
+      volunteer: null,
+      tags: [],
+      segments: ['all', 'member_only'],
+      mergedCount: 0,
+      offlineAmount: 0n,
+      offlineCount: 0,
+      member: true,
     });
   }
   return rows;

@@ -3,8 +3,9 @@ import { PageHeader } from '@/components/layout/console-shell';
 import { Badge, EmptyState, Notice, StatTile, Table, Td, Th } from '@/components/ui';
 import { AdminField, AdminInput, AdminSelect, FilterBar, MerchantOptions, Pager } from '@/components/admin/controls';
 import { ActionButton, ActionForm } from '@/components/admin/action-form';
-import { PAGE_SIZE, canWrite, clampPage, parsePage } from '@/components/admin/constants';
-import { setDonorMemberStatusAction } from '@/app/actions/admin/donor-members';
+import { PAGE_SIZE, canManageMoney, canWrite, clampPage, parsePage } from '@/components/admin/constants';
+import { issueDonorTempPasswordAction, setDonorMemberStatusAction } from '@/app/actions/admin/donor-members';
+import { TempPasswordButton } from '@/components/admin/temp-password-button';
 import { OrgLogo } from '@/components/brand/org-logo';
 import { prisma } from '@/server/db';
 import { merchantSelectOptions } from '@/server/services/admin-options';
@@ -187,11 +188,15 @@ export default async function AdminDonorMembersPage({
                       {!writable || r.status === 'WITHDRAWN' ? (
                         <span className="text-[12px] text-ink-300">-</span>
                       ) : r.status === 'ACTIVE' ? (
-                        <ActionForm action={setDonorMemberStatusAction} submitLabel="정지" compact variant="danger" confirm="이 회원을 정지할까요? 즉시 로그아웃됩니다.">
-                          <input type="hidden" name="memberId" value={r.id} />
-                          <input type="hidden" name="status" value="SUSPENDED" />
-                          <AdminInput name="note" placeholder="정지 사유 (필수)" maxLength={200} />
-                        </ActionForm>
+                        <div className="space-y-2">
+                          <ActionForm action={setDonorMemberStatusAction} submitLabel="정지" compact variant="danger" confirm="이 회원을 정지할까요? 즉시 로그아웃됩니다.">
+                            <input type="hidden" name="memberId" value={r.id} />
+                            <input type="hidden" name="status" value="SUSPENDED" />
+                            <AdminInput name="note" placeholder="정지 사유 (필수)" maxLength={200} />
+                          </ActionForm>
+                          {/* 회원이 비밀번호를 잊었고 스스로 찾을 수 없을 때(휴대폰 미인증 등). 서버도 같은 권한으로 막는다. */}
+                          <TempPasswordButton action={issueDonorTempPasswordAction} userId={r.id} idField="memberId" withReason label={r.email} disabled={!canManageMoney(me.adminPermission)} />
+                        </div>
                       ) : (
                         <ActionButton action={setDonorMemberStatusAction} values={{ memberId: r.id, status: 'ACTIVE' }} label="정지 해제" />
                       )}

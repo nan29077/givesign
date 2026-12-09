@@ -50,7 +50,7 @@ describe('후원 금액 선택', () => {
     expect(await prisma.mtOutboundMessage.count({ where: { templateCode: 'PIN_REQUEST' } })).toBe(0);
 
     const mt = readMockOutbox(3)[0];
-    expect(mt.text).toContain('아직 결제되지 않았습니다');
+    expect(mt.text).toContain('아직 후원되지 않았습니다');
   });
 
   it('[2] 선택 화면에는 사회복지기관이 등록한 상품과 허용 범위가 내려온다', async () => {

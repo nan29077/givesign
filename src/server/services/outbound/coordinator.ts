@@ -336,9 +336,9 @@ export async function flushPayer(merchantId: string, payerId: string, now = new 
     prisma.payerProfile.findUnique({ where: { id: payerId }, select: { onboardingStatus: true, blockedAt: true, phoneEnc: true } }),
     prisma.payerMerchantLink.findUnique({ where: { payerId_merchantId: { payerId, merchantId } }, select: { payerBlockedAt: true, noticeOptOutAt: true } }),
     prisma.blockedPayer.findFirst({ where: { merchantId, payerId }, select: { id: true } }),
-    prisma.merchantProfile.findUnique({ where: { id: merchantId }, select: { displayName: true } }),
+    prisma.merchantProfile.findUnique({ where: { id: merchantId }, select: { displayName: true, status: true } }),
   ]);
-  const stop = !payer || payer.onboardingStatus === 'WITHDRAWN' ? '탈퇴한 후원자' : payer.blockedAt || blocked || link?.payerBlockedAt ? '차단 관계' : link?.noticeOptOutAt ? '후원자가 이 기관 안내 수신을 끔' : !merchant ? '기관 없음' : null;
+  const stop = !payer || payer.onboardingStatus === 'WITHDRAWN' ? '탈퇴한 후원자' : payer.blockedAt || blocked || link?.payerBlockedAt ? '차단 관계' : link?.noticeOptOutAt ? '후원자가 이 기관 안내 수신을 끔' : !merchant ? '기관 없음' : merchant.status !== 'APPROVED' ? '기관이 승인 상태가 아님' : null;
   if (stop) {
     for (const it of items) await finish(it, 'SKIPPED', { lastReason: stop }, { reason: stop }, skipFor(it));
     return 0;

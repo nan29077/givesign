@@ -590,7 +590,7 @@ const PAGE_SIZE = 200;
 
 type DueRow = RecurringDonation & {
   merchant: { id: string; displayName: string; status: string };
-  payer: { displayName: string | null; phoneMasked: string };
+  payer: { displayName: string | null; phoneMasked: string; blockedAt?: Date | null };
 };
 
 export async function runRecurringDonations(now = new Date(), budgetMs = BATCH_BUDGET_MS): Promise<RecurringRunSummary> {
@@ -626,7 +626,7 @@ export async function runRecurringDonations(now = new Date(), budgetMs = BATCH_B
       : {};
     const page: DueRow[] = await prisma.recurringDonation.findMany({
       where: { status: 'ACTIVE', nextChargeOn: { lte: dateCol(today) }, ...after },
-      include: { merchant: { select: { id: true, displayName: true, status: true } }, payer: { select: { displayName: true, phoneMasked: true } } },
+      include: { merchant: { select: { id: true, displayName: true, status: true } }, payer: { select: { displayName: true, phoneMasked: true, blockedAt: true } } },
       orderBy: [{ nextChargeOn: 'asc' }, { id: 'asc' }],
       take: PAGE_SIZE,
     });
@@ -786,6 +786,26 @@ async function runOne(
       data: { cycleMonth: nextCycle, nextChargeOn: dateCol(cycleDate(nextCycle, r.dayOfMonth)) },
     });
     return { status: 'SKIPPED', reason: '기관 비활성' };
+  }
+
+  // (1.5) 차단 관계(관리자의 후원자 이용 제한 · 기관이 후원자를 차단 · 후원자가 기관을 차단)이면 이 주기는 출금하지 않고
+  //       다음 주기로 넘긴다(2026-12-09 점검 L-3). 예전에는 결제 단계에서 한도 차단으로 막히고 "출금 실패"로 세어
+  //       실패 안내 문자가 나가고 3회 뒤 약정이 정지됐다. 차단은 결제수단 문제가 아니므로 실패 횟수에 넣지 않는다.
+  //       차단이 풀리면 다음 주기부터 다시 출금된다. 차단 상태에서 직접 해지·일시정지는 그대로 할 수 있다.
+  {
+    const [relation, merchantBlock] = await Promise.all([
+      prisma.payerMerchantLink.findUnique({ where: { payerId_merchantId: { payerId: r.payerId, merchantId: r.merchantId } }, select: { payerBlockedAt: true } }),
+      prisma.blockedPayer.findFirst({ where: { merchantId: r.merchantId, payerId: r.payerId }, select: { id: true } }),
+    ]);
+    if (r.payer.blockedAt || merchantBlock || relation?.payerBlockedAt) {
+      await recordRun('SKIPPED', '차단 관계');
+      const nextCycle = nextCycleOf(cycle);
+      await prisma.recurringDonation.update({
+        where: { id: r.id },
+        data: { cycleMonth: nextCycle, nextChargeOn: dateCol(cycleDate(nextCycle, r.dayOfMonth)) },
+      });
+      return { status: 'SKIPPED', reason: '차단 관계' };
+    }
   }
 
   // (2) 실결제사 자동 출금 미승인. 날짜는 그대로 두어 승인 뒤 곧바로 실행되게 한다.

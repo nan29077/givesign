@@ -25,7 +25,7 @@ export async function checkBaseData(now: Date = new Date()): Promise<string[]> {
   const [terms, requiredTypes, fee, limit] = await Promise.all([
     currentTermsList(now),
     prisma.termsVersion.findMany({ where: { required: true, active: true }, distinct: ['type'], select: { type: true } }),
-    prisma.feePolicy.findFirst({ where: { scope: 'GLOBAL', ...effective }, select: { id: true } }),
+    prisma.feePolicy.findFirst({ where: { scope: 'GLOBAL', donationMethod: null, ...effective }, select: { id: true } }),
     prisma.chargeLimitPolicy.findFirst({ where: { scope: 'GLOBAL', ...effective }, select: { id: true } }),
   ]);
 

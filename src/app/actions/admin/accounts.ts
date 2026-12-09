@@ -297,7 +297,9 @@ export async function updateMerchantStatus(_prev: AdminActionState, fd: FormData
     revalidatePath(`/admin/merchants/${merchantId}`);
     return status === 'APPROVED'
       ? `${before.displayName} 사회복지기관을 승인했습니다. MO 번호 배정을 이어서 진행해 주세요.`
-      : `${before.displayName} 사회복지기관의 심사 상태를 변경했습니다.`;
+      : status === 'SUSPENDED'
+        ? `${before.displayName} 사회복지기관을 정지했습니다. 문자·웹 후원 접수, 정기 출금, 예약된 SNS 게시, 자동 안내가 멈춥니다.`
+        : `${before.displayName} 사회복지기관의 심사 상태를 변경했습니다.`;
   });
 }
 

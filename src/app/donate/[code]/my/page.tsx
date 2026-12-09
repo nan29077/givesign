@@ -3,9 +3,9 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { HeartHandshake, MessageSquareText, Phone, Receipt, Repeat, ShieldCheck } from 'lucide-react';
 import { DonorShell } from '@/components/public/donor-shell';
-import { DonorPhoneLinkForm, DonorWithdrawForm } from '@/components/public/donor-auth-forms';
+import { DonorChangePasswordForm, DonorPhoneLinkForm, DonorWithdrawForm } from '@/components/public/donor-auth-forms';
 import { GeneratedAvatar } from '@/components/profile/generated-avatar';
-import { donorMemberOverview } from '@/server/services/donor-members';
+import { donorMemberIsSocialOnly, donorMemberOverview } from '@/server/services/donor-members';
 import { recurringStatusLabel } from '@/server/services/recurring';
 import { formatNumber, formatWon } from '@/lib/money';
 import { formatKst } from '@/lib/datetime';
@@ -29,7 +29,7 @@ export default async function DonorMyPage({ params, searchParams }: { params: Pr
   const base = `/donate/${ctx.org.code}`;
   if (!ctx.viewer) redirect(`${base}/login?next=${encodeURIComponent(`${base}/my`)}`);
   const me = ctx.viewer;
-  const [data, scope] = await Promise.all([donorMemberOverview(me), memberScope(me)]);
+  const [data, scope, socialOnly] = await Promise.all([donorMemberOverview(me), memberScope(me), donorMemberIsSocialOnly(me.id)]);
   // 연도별 합계·건별 내역(출처 표시 — 결제 + 등록된 다른 출처, 2026-11-09 2차 F)
   const history = scope ? await donorDonationHistory(scope.payerId, { merchantId: ctx.org.id, year: year ? Number(year) : undefined }) : null;
 
@@ -146,7 +146,17 @@ export default async function DonorMyPage({ params, searchParams }: { params: Pr
 
         <section className="rounded-[24px] border border-ink-100 bg-white p-5">
           <h2 className="flex items-center gap-2 text-[15px] font-black text-ink-900"><ShieldCheck size={17} strokeWidth={1.7} /> 계정</h2>
-          <div className="mt-3">
+          {socialOnly ? (
+            <p className="mt-3 text-[13px] leading-relaxed text-ink-500">간편 로그인으로 가입한 계정이라 비밀번호가 없습니다.</p>
+          ) : (
+            <details className="mt-3 rounded-2xl border border-ink-100 px-4 py-3">
+              <summary className="cursor-pointer text-[14px] font-bold text-ink-800">비밀번호 변경</summary>
+              <div className="mt-3">
+                <DonorChangePasswordForm code={ctx.org.code} color={ctx.color} />
+              </div>
+            </details>
+          )}
+          <div className="mt-4 border-t border-ink-100 pt-4">
             <DonorWithdrawForm code={ctx.org.code} />
           </div>
         </section>

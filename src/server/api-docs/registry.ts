@@ -226,7 +226,7 @@ export const API_CATEGORIES: ApiCategory[] = [
           { name: 'productName', in: 'body', type: 'string', description: '상품 이름(선택)' },
           { name: 'productKind', in: 'body', type: 'string', description: 'DIGITAL | PHYSICAL (선택)' },
         ],
-        notes: ['실제 흐름과 같게, 이 시점에 "아직 결제되지 않았습니다" 안내 문자가 나간 것으로 문자함에 기록됩니다.'],
+        notes: ['실제 흐름과 같게, 이 시점에 "아직 후원되지 않았습니다" 안내 문자가 나간 것으로 문자함에 기록됩니다.'],
       },
       {
         method: 'POST',

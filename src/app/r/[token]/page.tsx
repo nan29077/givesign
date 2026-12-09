@@ -16,7 +16,7 @@ import { loadRegistrationContext } from '@/server/services/payer-registration';
 import { loadConfirmContext } from '@/server/services/charge-confirm';
 import { resolvePolicy } from '@/server/services/limits';
 import { formatWon } from '@/lib/money';
-import { computeFees } from '@/server/services/settlement';
+import { featureGoodsEnabled } from '@/lib/env';
 import { LinkShell } from './link-shell';
 import { RegisterForm, type TermsItem } from './register-form';
 import { defaultPayerName } from '@/lib/payer-name';
@@ -172,43 +172,15 @@ async function RegisterScreen({ token }: { token: string }) {
 
   // 시행일이 도래한 정책·약관만 노출한다.
   const nowForPolicy = new Date();
-  const [moNumber, feePolicy, policy, termsRows] = await Promise.all([
+  const [moNumber, policy, termsRows] = await Promise.all([
     ctx.merchantId
       ? prisma.merchantMoNumber.findFirst({ where: { merchantId: ctx.merchantId, status: 'ASSIGNED' } })
       : Promise.resolve(null),
-    prisma.feePolicy.findFirst({
-      where: {
-        scope: 'GLOBAL',
-        active: true,
-        effectiveFrom: { lte: nowForPolicy },
-        OR: [{ effectiveTo: null }, { effectiveTo: { gt: nowForPolicy } }],
-      },
-      orderBy: { effectiveFrom: 'desc' },
-    }),
     resolvePolicy(ctx.merchantId, ctx.payerId, nowForPolicy),
     // 유형별 현재 시행본만 가져온다(시행 예정 개정안은 제외).
     currentTermsList(nowForPolicy),
   ]);
-
-  // 등록 시점에는 후원 금액이 정해지지 않았다(문자를 보낸 뒤 링크에서 고른다).
-  // 수수료 구조를 보여 주기 위해 가장 낮은 후원 항목 금액을 예시로 쓴다.
-  const sampleProduct = ctx.merchantId
-    ? await prisma.chargeProduct.findFirst({
-        where: { merchantId: ctx.merchantId, active: true, archivedAt: null },
-        orderBy: { amount: 'asc' },
-        select: { amount: true },
-      })
-    : null;
-  const amount = sampleProduct?.amount ?? policy.minAmount;
-  // 실제 정산과 같은 계산식을 쓴다. 화면에서 따로 계산하면 부가세 처리가 어긋난다.
-  const fees = computeFees(amount, {
-    pgFeeRate: feePolicy ? feePolicy.pgFeeRate.toString() : '0.018',
-    pgFixedFee: feePolicy?.pgFixedFee ?? 0n,
-    platformFeeRate: feePolicy ? feePolicy.platformFeeRate.toString() : '0.15',
-    vatIncluded: feePolicy ? feePolicy.vatIncluded : true,
-  });
-  const pgFixed = feePolicy?.pgFixedFee ?? 0n;
-  const pct = (rate: string) => `${(Number(rate) * 100).toFixed(1)}%`;
+  // 수수료(요율·금액)는 후원자 화면에 표시하지 않는다(2026-12-09 대표 결정). 수수료는 기관 정산에서만 다룬다.
 
   // currentTermsList 가 유형별 1건만 돌려준다. 필수 항목을 위로 올려 보여 준다.
   const terms: TermsItem[] = [];
@@ -265,19 +237,13 @@ async function RegisterScreen({ token }: { token: string }) {
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
             <Wallet size={17} strokeWidth={1.7} />
           </span>
-          <CardTitle>후원 금액과 수수료</CardTitle>
+          <CardTitle>후원 금액 안내</CardTitle>
         </div>
-        <DataRow label="예시 후원 금액" value={`${formatWon(amount)} (실제 금액은 문자를 보낸 뒤 고릅니다)`} />
-        <DataRow label="후원자 출금 금액" value="고른 후원 금액 그대로 (수수료 별도 부담 없음)" />
-        <DataRow
-          label="결제 수수료"
-          value={`${pct(fees.pgFeeRate)}${pgFixed > 0n ? ` + ${formatWon(pgFixed)}` : ''} (${formatWon(fees.pgFeeSupply)})`}
-        />
-        <DataRow label="플랫폼 수수료" value={`${pct(fees.platformFeeRate)} (${formatWon(fees.platformFeeSupply)})`} />
-        {fees.vat > 0n ? <DataRow label="수수료 부가세 (10%)" value={formatWon(fees.vat)} /> : null}
+        <DataRow label="후원 금액" value="문자를 보낸 뒤 받는 링크에서 직접 고릅니다" />
+        <DataRow label="출금 금액" value="고른 후원 금액 그대로" />
         <p className="mt-2 text-[12px] leading-relaxed text-ink-400">
-          수수료{fees.vat > 0n ? '와 그 부가세는' : '는'} 사회복지기관 정산금에서 차감되며, 후원자는 고른 후원
-          금액만 출금됩니다. 문자 발송 요금은 통신사 정책에 따라 별도로 부과될 수 있습니다.
+          고른 후원 금액만 등록한 계좌에서 출금됩니다. 문자 발송 요금은 통신사 정책에 따라 별도로 부과될 수
+          있습니다.
         </p>
       </Card>
 
@@ -413,6 +379,7 @@ async function SelectAmountScreen({ token }: { token: string }) {
         suggestionNote={ctx.suggestion?.note ?? null}
         cardOption={cardOption}
         quickRepeat={quickRepeat}
+        goods={featureGoodsEnabled()}
       />
     </Card>
   );

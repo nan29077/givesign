@@ -106,7 +106,11 @@ function Landing({
   const smsHref = route ? `sms:${route.phoneNumber}?body=${encodeURIComponent(smsBody)}` : null;
   // #web: /c 의 웹 후원(PIN) 패널로 바로 이동한다(휴대폰에서는 문자 영역 아래에 있다).
   const webHref = `/c/${org.code}${campaign?.open ? `?campaign=${campaign.id}` : ''}#web`;
-  const recurringHref = `/my/recurring/new?merchant=${org.code}${campaign?.open ? `&campaign=${campaign.id}` : ''}`;
+  // 이 기관 회원으로 로그인했으면 회원 화면 안에서 신청한다(2026-12-09). 로그인하지 않았으면 예전처럼 통합 계정 신청서로 간다.
+  const recurringHref = viewer
+    ? `/donate/${org.code}/my/recurring/new${campaign?.open ? `?campaign=${campaign.id}` : ''}`
+    : `/my/recurring/new?merchant=${org.code}${campaign?.open ? `&campaign=${campaign.id}` : ''}`;
+  const volunteerHref = viewer ? `/donate/${org.code}/my/volunteer/apply` : `/my/volunteer/apply?merchant=${org.code}`;
   const hero = campaign?.imageUrl || page.heroUrl || '/assets/givesign/hero.png';
   const heroRaw = !isOptimizableImage(hero);
   const openCampaigns = campaigns.filter((c) => c.open);
@@ -202,18 +206,21 @@ function Landing({
         </div>
         )}
         {featureVolunteerEnabled() ? (
-          <Link href={`/my/volunteer/apply?merchant=${org.code}`} className="mt-2 flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-ink-200 bg-white text-[13.5px] font-extrabold text-ink-900 hover:bg-ink-50">
+          <Link href={volunteerHref} className="mt-2 flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-ink-200 bg-white text-[13.5px] font-extrabold text-ink-900 hover:bg-ink-50">
             <HandHeart size={16} strokeWidth={1.7} /> 자원봉사 신청
           </Link>
         ) : null}
         {/*
-          정기후원·자원봉사는 결제수단(PayerProfile) 기준이라 기브싸인 통합 후원자 계정으로 진행된다.
+          정기후원·자원봉사는 결제수단(PayerProfile) 기준이다. 로그인하지 않았으면 기브싸인 통합 후원자 계정으로 진행되고
           이 기관 회원(DonorMember)과 다른 계정이므로 누르기 전에 알린다(점검 F 중간).
+          이 기관 회원으로 로그인했으면 회원 화면 안에서 신청한다(2026-12-09 — 휴대폰 인증으로 후원자와 이어져 있다).
         */}
         <p className="mt-2 flex items-start justify-center gap-1 text-left text-[11.5px] leading-relaxed text-ink-500">
           <Info size={13} strokeWidth={1.8} className="mt-0.5 shrink-0" />
           <span>
-            정기후원{featureVolunteerEnabled() ? '·자원봉사 신청' : ''}은 기브싸인 통합 계정으로 진행됩니다. 이 기관 회원 계정과는 별도로 로그인합니다.
+            {viewer
+              ? `정기후원${featureVolunteerEnabled() ? '·자원봉사 신청' : ''}은 로그인한 이 기관 회원 화면에서 바로 진행됩니다.`
+              : `정기후원${featureVolunteerEnabled() ? '·자원봉사 신청' : ''}은 기브싸인 통합 계정으로 진행됩니다. 이 기관 회원 계정과는 별도로 로그인합니다. 이 기관 회원으로 먼저 로그인하면 회원 화면에서 바로 신청할 수 있습니다.`}
           </span>
         </p>
         {route ? (

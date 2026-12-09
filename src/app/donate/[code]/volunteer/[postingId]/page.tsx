@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: '자원봉사 모집' };
 
 /**
  * 공개 자원봉사 모집 공고. 모집 중 + 모집 기간 안 공고만 열린다(그 밖은 404).
- * 신청은 기브싸인 통합 후원자 계정의 신청서(/my/volunteer/apply)로 보낸다. 정원·기간은 신청 때 서버가 다시 확인한다.
+ * 신청은 이 기관 회원으로 로그인했으면 회원 화면 신청서(/donate/[코드]/my/volunteer/apply), 아니면 통합 후원자 계정의 신청서(/my/volunteer/apply)로 보낸다. 정원·기간은 신청 때 서버가 다시 확인한다.
  * 유입 경로(?src=&cid=)는 proxy 가 쿠키로 남기고, 신청 링크에도 그대로 붙여 둔다.
  */
 export default async function PublicVolunteerPostingPage({
@@ -31,8 +31,11 @@ export default async function PublicVolunteerPostingPage({
   if (!posting) notFound();
   const color = ctx.color;
   const track = `${sp.src ? `&src=${encodeURIComponent(sp.src.slice(0, 20))}` : ''}${sp.cid ? `&cid=${encodeURIComponent(sp.cid.slice(0, 30))}` : ''}`;
+  // 이 기관 회원으로 로그인했으면 회원 화면 신청서로, 아니면 예전처럼 통합 계정 신청서로 보낸다(2026-12-09).
   const applyHref = (shiftId?: string) =>
-    `/my/volunteer/apply?merchant=${ctx.org.code}&posting=${posting.id}${shiftId ? `&shift=${shiftId}` : ''}${track}`;
+    ctx.viewer
+      ? `/donate/${ctx.org.code}/my/volunteer/apply?posting=${posting.id}${shiftId ? `&shift=${shiftId}` : ''}${track}`
+      : `/my/volunteer/apply?merchant=${ctx.org.code}&posting=${posting.id}${shiftId ? `&shift=${shiftId}` : ''}${track}`;
 
   return (
     <DonorShell org={ctx.shellOrg} viewer={ctx.viewer} active="home" color={color} backgroundUrl={ctx.backgroundUrl}>

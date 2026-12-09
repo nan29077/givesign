@@ -74,7 +74,7 @@ export function SelfServiceForm({
 }
 
 /** 본인 재확인(휴대폰 인증번호). 확인되면 10분 동안 바꿀 수 있다. */
-export function StepUpPanel({ code, verified, phoneMasked }: { code?: string; verified: boolean; phoneMasked: string | null }) {
+export function StepUpPanel({ code, verified, phoneMasked, intent = 'manage' }: { code?: string; verified: boolean; phoneMasked: string | null; /** 'create' = 새 정기후원 신청 화면(문구만 다르다) */ intent?: 'manage' | 'create' }) {
   const [sent, requestAction, requesting] = React.useActionState(stepUpRequestAction, initial);
   const [confirmed, confirmAction, confirming] = React.useActionState(stepUpConfirmAction, initial);
   const router = useRouter();
@@ -86,7 +86,7 @@ export function StepUpPanel({ code, verified, phoneMasked }: { code?: string; ve
     return (
       <div className="flex items-start gap-2 rounded-2xl bg-success-50 px-4 py-3 text-[16px] text-[#0b7d59]">
         <ShieldCheck size={20} strokeWidth={1.7} className="mt-0.5 shrink-0" />
-        <p className="leading-relaxed">본인 확인이 끝났습니다. 10분 동안 정기후원을 바꾸거나 해지할 수 있습니다.</p>
+        <p className="leading-relaxed">{intent === 'create' ? '본인 확인이 끝났습니다. 10분 안에 아래 신청서를 제출해 주세요.' : '본인 확인이 끝났습니다. 10분 동안 정기후원을 바꾸거나 해지할 수 있습니다.'}</p>
       </div>
     );
   }
@@ -95,7 +95,7 @@ export function StepUpPanel({ code, verified, phoneMasked }: { code?: string; ve
     <div className="space-y-3 rounded-2xl border border-ink-200 bg-white p-4">
       <p className="flex items-center gap-2 text-[17px] font-extrabold text-ink-900"><ShieldCheck size={20} strokeWidth={1.7} /> 본인 확인</p>
       <p className="text-[16px] leading-relaxed text-ink-700">
-        정기후원을 바꾸거나 해지하려면 {phoneMasked ? `${phoneMasked} 번호로` : '인증한 휴대폰으로'} 받은 인증번호를 한 번 확인해 주세요. 확인하면 10분 동안 유효합니다.
+        {intent === 'create' ? '정기후원을 신청하려면' : '정기후원을 바꾸거나 해지하려면'} {phoneMasked ? `${phoneMasked} 번호로` : '인증한 휴대폰으로'} 받은 인증번호를 한 번 확인해 주세요. 확인하면 10분 동안 유효합니다.
       </p>
       <form action={requestAction}>
         <ScopeInput code={code} />

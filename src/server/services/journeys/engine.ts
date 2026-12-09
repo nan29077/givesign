@@ -300,8 +300,15 @@ export async function advanceRun(runId: string, now = new Date()): Promise<{ sta
     await log(run, run.stepIndex, null, 'STOPPED', '기관이 자동 안내를 껐음');
     return finish('STOPPED', { finishedAt: now });
   }
-  const merchant = await prisma.merchantProfile.findUnique({ where: { id: run.merchantId }, select: { id: true, displayName: true } });
-  if (!merchant) return finish('STOPPED', { finishedAt: now, lastError: '기관 없음' });
+  const merchantRow = await prisma.merchantProfile.findUnique({ where: { id: run.merchantId }, select: { id: true, displayName: true, status: true } });
+  if (!merchantRow) return finish('STOPPED', { finishedAt: now, lastError: '기관 없음' });
+  // 정지·반려된 기관의 자동 안내는 멈춘다(2026-12-09 점검 M-4). 감사장·영수증 정보 안내가 정지 뒤에도 나가던 문제.
+  // 멈춘 실행은 다시 승인돼도 이어 보내지 않는다(몇 주 지난 감사 안내가 뒤늦게 나가지 않게).
+  if (merchantRow.status !== 'APPROVED') {
+    await log(run, run.stepIndex, null, 'STOPPED', '기관이 승인 상태가 아님');
+    return finish('STOPPED', { finishedAt: now, lastError: '기관이 승인 상태가 아님' });
+  }
+  const merchant = { id: merchantRow.id, displayName: merchantRow.displayName };
 
   for (let guard = 0; guard < 20; guard += 1) {
     const idx = run.stepIndex;

@@ -84,6 +84,7 @@ export function SelectAmountPanel({
   suggestionNote = null,
   cardOption = null,
   quickRepeat = null,
+  goods = false,
 }: {
   token: string;
   merchantName: string;
@@ -96,6 +97,8 @@ export function SelectAmountPanel({
   customMax: string;
   customStep: number | null;
   message: string;
+  /** 실물·문서 상품 기능(FEATURE_GOODS)이 켜진 환경인지. 꺼져 있으면(기본) 화면 문구를 후원 용어로만 쓴다. */
+  goods?: boolean;
   paymentMock: boolean;
   shippingGuide: string | null;
   carrier: string | null;
@@ -244,24 +247,50 @@ export function SelectAmountPanel({
     addressFilled &&
     (mode === 'custom' || (selected !== null && selected.payable && !selected.soldOut));
 
+  // 후원 서비스 기본 문구. 실물·문서 상품(FEATURE_GOODS)을 켠 환경에서만 상품·결제 용어를 쓴다.
+  const T = goods
+    ? {
+        title: '상품 선택',
+        lead: `${merchantName} 에서 구매할 상품을 골라 주세요.`,
+        noneTitle: '지금은 결제할 수 있는 상품이 없습니다',
+        noneEmpty: '사회복지기관이 등록한 상품이 없거나, 결제 한도 범위에 맞는 상품이 없습니다.',
+        noneAll: '등록된 상품이 모두 품절이거나 결제 한도를 넘습니다.',
+        noneTail: '결제는 진행되지 않았습니다. 사회복지기관에 문의하거나 잠시 후 다시 시도해 주세요.',
+        overLimit: '결제 한도 초과',
+        customLabel: '직접 입력 결제 금액',
+        submit: (won: string) => `${won} 결제하기`,
+        pick: '상품을 선택해 주세요',
+        notYet: '아직 결제되지 않았습니다. 다음 화면에서 결제 PIN 을 입력해야 출금이 진행됩니다.',
+        repeatNote: '다음 화면에서 PIN 을 입력해야 결제됩니다.',
+      }
+    : {
+        title: '후원 항목 선택',
+        lead: `${merchantName}에 후원할 항목과 금액을 골라 주세요.`,
+        noneTitle: '지금은 고를 수 있는 후원 항목이 없습니다',
+        noneEmpty: '사회복지기관이 등록한 후원 항목이 없거나, 후원 한도 범위에 맞는 항목이 없습니다.',
+        noneAll: '등록된 후원 항목이 모두 후원 한도를 넘습니다.',
+        noneTail: '후원은 진행되지 않았습니다. 사회복지기관에 문의하거나 잠시 후 다시 시도해 주세요.',
+        overLimit: '후원 한도 초과',
+        customLabel: '직접 입력 후원 금액',
+        submit: (won: string) => `${won} 후원하기`,
+        pick: '후원 항목을 선택해 주세요',
+        notYet: '아직 후원되지 않았습니다. 다음 화면에서 결제 PIN 을 입력해야 출금이 진행됩니다.',
+        repeatNote: '다음 화면에서 PIN 을 입력해야 후원됩니다.',
+      };
+
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-[13px] font-bold text-ink-900">상품 선택</p>
-        <p className="mt-1 text-[12px] leading-relaxed text-ink-500">
-          {merchantName} 에서 구매할 상품을 골라 주세요.
-        </p>
+        <p className="text-[13px] font-bold text-ink-900">{T.title}</p>
+        <p className="mt-1 text-[12px] leading-relaxed text-ink-500">{T.lead}</p>
 
         {nothingSelectable ? (
           // 한도 정책이 좁아지거나 전 상품이 품절이면 고를 수 있는 것이 하나도 없다.
           // 안내가 없으면 후원자는 빈 화면과 영구 비활성 버튼만 보고 이유를 알 수 없다.
           <div className="mt-3 rounded-2xl border border-warning-200 bg-warning-50 px-3.5 py-3">
-            <p className="text-[13px] font-bold text-ink-900">지금은 결제할 수 있는 상품이 없습니다</p>
+            <p className="text-[13px] font-bold text-ink-900">{T.noneTitle}</p>
             <p className="mt-1 text-[12px] leading-relaxed text-ink-600">
-              {products.length === 0
-                ? '사회복지기관이 등록한 상품이 없거나, 결제 한도 범위에 맞는 상품이 없습니다.'
-                : '등록된 상품이 모두 품절이거나 결제 한도를 넘습니다.'}{' '}
-              결제는 진행되지 않았습니다. 사회복지기관에 문의하거나 잠시 후 다시 시도해 주세요.
+              {products.length === 0 ? T.noneEmpty : T.noneAll} {T.noneTail}
             </p>
           </div>
         ) : null}
@@ -311,15 +340,15 @@ export function SelectAmountPanel({
                     </span>
                   ) : p.kind === 'DOCUMENT' ? (
                     <span className="ml-1 opacity-70">· 문서 작성</span>
-                  ) : p.digitalType ? (
+                  ) : goods && p.digitalType ? (
                     <span className="ml-1 opacity-70">· {KIND_BADGE[p.digitalType]}</span>
                   ) : null}
                 </span>
                 {p.soldOut ? (
                   <span className="mt-0.5 block text-[11px] font-bold text-danger-500">품절</span>
                 ) : !p.payable ? (
-                  <span className="mt-0.5 block text-[11px] font-bold text-danger-500">결제 한도 초과</span>
-                ) : p.give ? (
+                  <span className="mt-0.5 block text-[11px] font-bold text-danger-500">{T.overLimit}</span>
+                ) : goods && p.give ? (
                   <span className="mt-0.5 block text-[11px] opacity-70">{p.give} 지급</span>
                 ) : p.stock !== null && p.stock <= 5 ? (
                   <span className="mt-0.5 block text-[11px] font-bold opacity-80">{p.stock}개 남음</span>
@@ -397,7 +426,7 @@ export function SelectAmountPanel({
                 value={custom}
                 onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, ''))}
                 placeholder={`${cMin.toString()} ~ ${cMax.toString()}`}
-                aria-label="직접 입력 결제 금액"
+                aria-label={T.customLabel}
                 className="h-12 w-44 rounded-xl border border-ink-200 px-3.5 text-right text-[15px] font-bold tabular-nums outline-none focus:border-brand-400"
               />
               <span className="text-[14px] font-bold text-ink-700">원</span>
@@ -645,7 +674,7 @@ export function SelectAmountPanel({
           <input type="hidden" name="productId" value={quickRepeat.productId ?? ''} />
           <input type="hidden" name="customAmount" value={quickRepeat.productId ? '' : quickRepeat.amount} />
           <p className="text-[13px] font-bold text-ink-900">지난번 방법으로 후원</p>
-          <p className="mt-0.5 text-[12.5px] text-ink-600">{quickRepeat.label} · 다음 화면에서 PIN 을 입력해야 결제됩니다.</p>
+          <p className="mt-0.5 text-[12.5px] text-ink-600">{quickRepeat.label} · {T.repeatNote}</p>
           <button type="submit" disabled={!reconsentDone || pending} className="mt-2 inline-flex h-12 w-full items-center justify-center rounded-xl bg-brand-400 text-[15px] font-extrabold text-ink-900 hover:bg-brand-500 disabled:cursor-not-allowed disabled:bg-ink-100 disabled:text-ink-300">
             {formatWon(BigInt(quickRepeat.amount))} 지난번처럼 후원하기
           </button>
@@ -689,12 +718,12 @@ export function SelectAmountPanel({
               : valid && !reconsentDone
                 ? '개정 약관에 동의해 주세요'
               : valid && preview.total !== null
-                ? `${formatWon(preview.total)} 결제하기`
+                ? T.submit(formatWon(preview.total))
                 : isPhysical && !addressFilled
                   ? '배송지를 입력해 주세요'
                   : isPhysical && !optionsFilled
                     ? '옵션을 선택해 주세요'
-                    : '상품을 선택해 주세요'}
+                    : T.pick}
         </button>
         {cardOption && !isPhysical ? (
           <div className="mt-2 space-y-1">
@@ -714,7 +743,7 @@ export function SelectAmountPanel({
       </form>
 
       <p className="text-[11.5px] leading-relaxed text-ink-400">
-        아직 결제되지 않았습니다. 다음 화면에서 결제 PIN 을 입력해야 출금이 진행됩니다.
+        {T.notYet}
       </p>
     </div>
   );

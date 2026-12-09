@@ -5,7 +5,7 @@ import { CircleCheck, CircleX, Clock, ShieldCheck } from 'lucide-react';
 import { Button, Card, DataRow, Input, Notice } from '@/components/ui';
 import { confirmChargeAction, updatePayerNicknameAction, type ConfirmActionResult } from '@/app/actions/confirm';
 import { checkPayerName, PAYER_NAME_MAX, isDefaultPayerName } from '@/lib/payer-name';
-import { SNS_PLATFORMS, type SnsPlatform, SnsPlatformSelector } from '@/components/shared/sns-platform-selector';
+import type { SnsPlatform } from '@/components/shared/sns-platform-selector';
 
 /**
  * 문자후원 결제 확인 화면.
@@ -48,7 +48,7 @@ export function ConfirmPanel({
   // 닉네임 필드: 기존 값이 기본값(후원자XXXX)이면 비워두고, 직접 입력한 값이면 표시
   const hasRealNickname = payerNickname && !isDefaultPayerName(payerNickname);
   const [nickname, setNickname] = React.useState(hasRealNickname ? payerNickname : '');
-  const [snsPlatform, setSnsPlatform] = React.useState<SnsPlatform | ''>(
+  const [snsPlatform] = React.useState<SnsPlatform | ''>(
     (payerSnsPlatform as SnsPlatform) || '',
   );
   const [nicknameError, setNicknameError] = React.useState<string | null>(null);
@@ -76,7 +76,7 @@ export function ConfirmPanel({
       if (payerId && nickname.trim()) {
         const res = await updatePayerNicknameAction(token, nickname.trim(), snsPlatform || undefined);
         if (!res.ok) {
-          setNicknameError(res.message ?? '닉네임 저장에 실패했습니다.');
+          setNicknameError(res.message ?? '표시 이름 저장에 실패했습니다.');
           submitted.current = false;
           return;
         }
@@ -130,7 +130,6 @@ export function ConfirmPanel({
     );
   }
 
-  const platformLabel = SNS_PLATFORMS.find((p) => p.value === snsPlatform)?.label ?? '';
 
   return (
     <div className="space-y-3">
@@ -157,12 +156,9 @@ export function ConfirmPanel({
           </p>
           <p className="mt-1 text-[12px] leading-relaxed text-ink-500">
             {hasRealNickname
-              ? '현재 저장된 닉네임입니다. 수정하거나 그대로 두세요.'
+              ? '현재 저장된 표시 이름입니다. 수정하거나 그대로 두세요.'
               : '이름을 입력하면 후원 내역과 사회복지기관 화면에 그 이름으로 표시됩니다. 입력하지 않으면 번호 끝자리로 표시됩니다.'}
           </p>
-          <div className="mt-2.5">
-            <SnsPlatformSelector value={snsPlatform} onChange={setSnsPlatform} />
-          </div>
           <div className="mt-2">
             <Input
               value={nickname}
@@ -171,7 +167,7 @@ export function ConfirmPanel({
                 setNicknameError(null);
               }}
               maxLength={PAYER_NAME_MAX + 4}
-              placeholder={snsPlatform ? `${platformLabel} 닉네임` : '예: 밤톨이'}
+              placeholder="예: 김나눔"
               aria-label="후원 내역에 표시될 이름"
             />
           </div>
@@ -180,7 +176,7 @@ export function ConfirmPanel({
               {nicknameError ?? nameErrorDisplay}
             </p>
           ) : nicknameSaved ? (
-            <p className="mt-1.5 text-[12px] font-semibold text-success-600">닉네임이 저장되었습니다.</p>
+            <p className="mt-1.5 text-[12px] font-semibold text-success-600">표시 이름이 저장되었습니다.</p>
           ) : null}
         </Card>
       ) : null}

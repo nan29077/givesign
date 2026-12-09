@@ -5,7 +5,7 @@ import { ChevronRight, ShieldCheck } from 'lucide-react';
 import { Button, Card, Checkbox, Input, Notice, cx } from '@/components/ui';
 import { startRegistrationAction } from '@/app/actions/registration';
 import { displayPayerName, checkPayerName, PAYER_NAME_MAX } from '@/lib/payer-name';
-import { SNS_PLATFORMS, type SnsPlatform, SnsPlatformSelector } from '@/components/shared/sns-platform-selector';
+import type { SnsPlatform } from '@/components/shared/sns-platform-selector';
 
 /**
  * 이용 동의 + 계좌 등록 시작.
@@ -38,7 +38,8 @@ export function RegisterForm({
 
   const [agreed, setAgreed] = React.useState<Record<string, boolean>>({});
   const [nickname, setNickname] = React.useState('');
-  const [snsPlatform, setSnsPlatform] = React.useState<SnsPlatform | ''>('');
+  // SNS 플랫폼 선택은 후원 서비스에서 받지 않는다(2026-12-09). 저장 형식 호환을 위해 값만 비워 둔다.
+  const [snsPlatform] = React.useState<SnsPlatform | ''>('');
   const [error, setError] = React.useState<string | null>(null);
   const [pending, startTransition] = React.useTransition();
 
@@ -62,7 +63,7 @@ export function RegisterForm({
   function submit() {
     if (!allRequiredAgreed || pending) return;
     if (!nameCheck.ok) {
-      setError(nameCheck.message ?? '닉네임을 다시 입력해 주세요.');
+      setError(nameCheck.message ?? '표시 이름을 다시 입력해 주세요.');
       return;
     }
     setError(null);
@@ -95,17 +96,14 @@ export function RegisterForm({
       <Card>
         <p className="text-[14.5px] font-bold text-ink-900">후원 내역에 표시될 이름 (선택)</p>
         <p className="mt-1 text-[12px] leading-relaxed text-ink-500">
-          평소 쓰는 닉네임을 적어두면 사회복지기관이 누구의 결제인지 알아볼 수 있습니다.
+          이름이나 별명을 적어 두면 사회복지기관이 누구의 후원인지 알아볼 수 있습니다.
         </p>
-        <div className="mt-2.5">
-          <SnsPlatformSelector value={snsPlatform} onChange={setSnsPlatform} />
-        </div>
         <div className="mt-2">
           <Input
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
             maxLength={PAYER_NAME_MAX + 4}
-            placeholder={snsPlatform ? `${SNS_PLATFORMS.find(p => p.value === snsPlatform)?.label ?? ''} 닉네임` : '예: 밤톨이'}
+            placeholder="예: 김나눔"
             aria-label="후원 내역에 표시될 이름"
             aria-invalid={Boolean(nameError)}
           />
@@ -125,7 +123,7 @@ export function RegisterForm({
           </p>
         </div>
         <p className="mt-2 text-[11.5px] leading-relaxed text-ink-400">
-          닉네임은 나중에 마이페이지에서 언제든지 바꿀 수 있습니다.
+          표시 이름은 나중에 마이페이지에서 언제든지 바꿀 수 있습니다.
         </p>
       </Card>
 

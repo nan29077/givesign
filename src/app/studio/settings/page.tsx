@@ -278,7 +278,7 @@ export default async function StudioSettingsPage({
               </p>
               {products.length === 0 ? (
                 <Notice tone="warning">
-                  등록된 상품이 없습니다. 상품이 없고 직접 입력도 꺼져 있으면 후원자가 결제를 진행할 수 없습니다.
+                  등록된 후원 항목이 없습니다. 후원 항목이 없고 직접 입력도 꺼져 있으면 후원자가 결제를 진행할 수 없습니다.
                 </Notice>
               ) : (
                 <div className="grid grid-cols-2 gap-2.5">
@@ -440,27 +440,27 @@ export default async function StudioSettingsPage({
             />
 
             <Notice tone="brand" title="두 문자는 나가는 시점이 다릅니다">
-              <strong>MO 안내 문자</strong>는 후원자가 문자를 보낸 <strong>직후</strong> 나가고 결제 링크가 붙습니다.
-              <strong> 감사 문자</strong>는 결제가 <strong>끝난 뒤</strong> 나갑니다.
+              <strong>MO 안내 문자</strong>는 후원자가 문자를 보낸 <strong>직후</strong> 나가고 후원 금액 선택 링크가 붙습니다.
+              <strong> 감사 문자</strong>는 후원이 <strong>끝난 뒤</strong> 나갑니다.
             </Notice>
 
             <MtMessageSection
               kind="moGuide"
               title="MO 안내 문자"
-              description="후원자가 문자를 보내면 곧바로 나가는 문자입니다. 상품 선택·결제 링크가 여기에 붙습니다."
+              description="후원자가 문자를 보내면 곧바로 나가는 문자입니다. 후원 항목·금액 선택 링크가 여기에 붙습니다."
               action={updateMoGuideMessageAction}
               fieldName="moGuideMtMessage"
               maxLength={MO_GUIDE_MAX_LENGTH}
               defaultValue={merchant.moGuideMtMessage ?? ''}
-              placeholder={'{사회복지기관} 상품을 고르고 결제해 주세요. 판매 중: {상품목록} (유효시간 {유효시간}분)'}
+              placeholder={'{사회복지기관} 후원 항목과 금액을 골라 주세요. 후원 항목: {상품목록} (유효시간 {유효시간}분)'}
               variables={MO_GUIDE_VARIABLES}
               preview={moGuidePreview}
               defaultPreview={moGuideDefaultPreview}
               notice={
                 <Notice tone="warning" title="링크는 직접 넣을 수 없습니다">
-                  안내 문자에는 링크(http, www)나 전화번호·계좌번호를 넣을 수 없습니다. 결제 링크는 기브싸인이 본문
-                  끝에 자동으로 붙이며, <strong>&ldquo;아직 결제되지 않았습니다&rdquo;</strong> 고지도 시스템이 함께
-                  붙입니다. 이 고지는 오인 결제 민원을 막기 위한 것이라 사회복지기관이 지울 수 없습니다.
+                  안내 문자에는 링크(http, www)나 전화번호·계좌번호를 넣을 수 없습니다. 후원 금액 선택 링크는 기브싸인이 본문
+                  끝에 자동으로 붙이며, <strong>&ldquo;아직 후원되지 않았습니다&rdquo;</strong> 고지도 시스템이 함께
+                  붙입니다. 이 고지는 오인 출금 민원을 막기 위한 것이라 사회복지기관이 지울 수 없습니다.
                 </Notice>
               }
             />

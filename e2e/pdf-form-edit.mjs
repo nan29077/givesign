@@ -29,9 +29,19 @@ page.on('pageerror', (e) => errors.push(e.message));
 const previewDone = () =>
   page.waitForResponse((r) => r.url().includes('/api/studio/pdf-form/preview') && r.status() === 200, { timeout: 30_000 });
 
+// 최신 크로미움은 위 실행 옵션으로 이 기능이 꺼지지 않는다(2026-12-09 점검 L-2 — 전제 확인에서 멈춰 편집 흐름을 전혀 보지 못했다).
+// 옵션이 듣지 않는 브라우저에서는 화면(메인 스레드)에서 그 기능을 지워 같은 조건을 만든다.
+// pdf.js 작업 스레드(Worker)에는 닿지 않으므로, 그 부분의 구형 브라우저 호환은 옵션이 듣는 브라우저에서만 확인된다.
+await page.addInitScript(() => {
+  for (const proto of [Map.prototype, WeakMap.prototype]) {
+    delete proto.getOrInsertComputed;
+    delete proto.getOrInsert;
+  }
+});
+
 try {
-  assert.equal(await page.evaluate(() => typeof Map.prototype.getOrInsertComputed), 'undefined');
   await loginMerchant(page);
+  assert.equal(await page.evaluate(() => typeof Map.prototype.getOrInsertComputed), 'undefined');
 
   // 1. 올리면 바로 미리보기 편집기
   await gotoReady(page, `${BASE}/studio/documents/new?type=file`);

@@ -6,7 +6,12 @@ import { z } from 'zod';
 import { consumeIpRateLimit } from '@/server/rate-limit';
 import {
   DonorMemberError,
+  changeDonorPassword,
+  confirmDonorPasswordResetOtp,
   confirmDonorPhoneOtp,
+  requestDonorPasswordResetMail,
+  requestDonorPasswordResetOtp,
+  resetDonorPasswordByToken,
   findDonationOrg,
   getDonorMember,
   loginDonorMember,
@@ -160,4 +165,111 @@ export async function donorTestLoginAction(_prev: DonorAuthState, f: FormData): 
   }
   revalidatePath(`/donate/${code}`);
   redirect(next);
+}
+
+// ---------------------------------------------------------------- 비밀번호 변경·찾기 (2026-12-09)
+
+export interface DonorPasswordState {
+  ok: boolean;
+  message?: string;
+  /** 인증번호 입력 단계로 넘어감(회원 여부와 무관하게 같은 화면) */
+  codeStep?: boolean;
+  devCode?: string;
+  email?: string;
+  /** 메일 공급자가 실연동이라 재설정 메일 경로를 함께 안내함 */
+  mailLive?: boolean;
+}
+
+function passwordPair(f: FormData): { ok: true; password: string } | { ok: false; message: string } {
+  const password = String(f.get('password') ?? '');
+  const confirm = String(f.get('passwordConfirm') ?? '');
+  if (password.length < 8) return { ok: false, message: '새 비밀번호는 8자 이상이어야 합니다.' };
+  if (password.length > 72) return { ok: false, message: '새 비밀번호는 72자 이내로 입력해 주세요.' };
+  if (password !== confirm) return { ok: false, message: '새 비밀번호가 서로 일치하지 않습니다.' };
+  return { ok: true, password };
+}
+
+/** 로그인한 회원의 비밀번호 변경. 지금 쓰는 기기를 뺀 다른 로그인은 모두 끊는다. */
+export async function donorChangePasswordAction(_prev: DonorPasswordState, f: FormData): Promise<DonorPasswordState> {
+  const org = await findDonationOrg(s(f, 'code'));
+  const member = org ? await getDonorMember(org) : null;
+  if (!org || !member) return { ok: false, message: '로그인이 필요합니다.' };
+  const pair = passwordPair(f);
+  if (!pair.ok) return pair;
+  const limited = await consumeIpRateLimit('donor-pw-change', 10, 600);
+  if (!limited.ok) return { ok: false, message: '요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요.' };
+  try {
+    await changeDonorPassword(org, member, String(f.get('currentPassword') ?? ''), pair.password);
+  } catch (e) {
+    return { ok: false, message: publicMessage(e, '비밀번호를 바꾸지 못했습니다.') };
+  }
+  return { ok: true, message: '비밀번호를 바꿨습니다. 다른 기기의 로그인은 모두 끊었습니다.' };
+}
+
+/**
+ * 비밀번호 찾기 요청. 회원이 있는지·번호가 맞는지 알려 주지 않는다(항상 같은 안내).
+ * 휴대폰을 인증해 둔 회원이면 그 번호로 인증번호가 가고, 메일이 실연동이면 재설정 메일도 보낸다.
+ */
+export async function donorResetRequestAction(_prev: DonorPasswordState, f: FormData): Promise<DonorPasswordState> {
+  const org = await findDonationOrg(s(f, 'code'));
+  if (!org) return { ok: false, message: '후원페이지를 찾을 수 없습니다.' };
+  const email = s(f, 'email');
+  const phone = s(f, 'phone');
+  if (!email) return { ok: false, message: '가입한 이메일을 입력해 주세요.' };
+  const limited = await consumeIpRateLimit('donor-pw-reset', 10, 600);
+  if (!limited.ok) return { ok: false, message: '요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요.' };
+  let devCode: string | undefined;
+  let mailLive = false;
+  try {
+    if (phone) devCode = (await requestDonorPasswordResetOtp(org, email, phone)).devCode;
+    mailLive = await requestDonorPasswordResetMail(org, email);
+  } catch (e) {
+    return { ok: false, message: publicMessage(e, '요청을 처리하지 못했습니다.') };
+  }
+  if (!phone && !mailLive) {
+    return { ok: false, message: '휴대폰 인증을 해 둔 번호를 함께 입력해 주세요. 휴대폰 인증을 하지 않았다면 기관 또는 고객센터로 문의해 주세요.' };
+  }
+  return {
+    ok: true,
+    codeStep: Boolean(phone),
+    devCode,
+    email,
+    mailLive,
+    message: phone
+      ? '입력한 이메일과 휴대폰 번호가 가입 정보와 맞으면 그 번호로 인증번호를 보냈습니다. 5분 안에 입력해 주세요.'
+      : '가입된 이메일이면 재설정 링크를 메일로 보냈습니다. 링크는 1시간 동안 한 번만 쓸 수 있습니다.',
+  };
+}
+
+/** 비밀번호 찾기 — 인증번호 확인 + 새 비밀번호 */
+export async function donorResetConfirmAction(_prev: DonorPasswordState, f: FormData): Promise<DonorPasswordState> {
+  const org = await findDonationOrg(s(f, 'code'));
+  if (!org) return { ok: false, message: '후원페이지를 찾을 수 없습니다.' };
+  const email = s(f, 'email');
+  const pair = passwordPair(f);
+  if (!pair.ok) return { ...pair, codeStep: true, email };
+  const limited = await consumeIpRateLimit('donor-pw-reset-confirm', 20, 600);
+  if (!limited.ok) return { ok: false, codeStep: true, email, message: '요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요.' };
+  try {
+    await confirmDonorPasswordResetOtp(org, email, s(f, 'otp'), pair.password);
+  } catch (e) {
+    return { ok: false, codeStep: true, email, message: publicMessage(e, '비밀번호를 바꾸지 못했습니다.') };
+  }
+  return { ok: true, message: '새 비밀번호로 바꿨습니다. 새 비밀번호로 로그인해 주세요.' };
+}
+
+/** 비밀번호 찾기 — 이메일 링크(메일 실연동일 때만 발급됨) */
+export async function donorResetByTokenAction(_prev: DonorPasswordState, f: FormData): Promise<DonorPasswordState> {
+  const org = await findDonationOrg(s(f, 'code'));
+  if (!org) return { ok: false, message: '후원페이지를 찾을 수 없습니다.' };
+  const pair = passwordPair(f);
+  if (!pair.ok) return pair;
+  const limited = await consumeIpRateLimit('donor-pw-reset-confirm', 20, 600);
+  if (!limited.ok) return { ok: false, message: '요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요.' };
+  try {
+    await resetDonorPasswordByToken(org, s(f, 'token'), pair.password);
+  } catch (e) {
+    return { ok: false, message: publicMessage(e, '비밀번호를 바꾸지 못했습니다.') };
+  }
+  return { ok: true, message: '새 비밀번호로 바꿨습니다. 새 비밀번호로 로그인해 주세요.' };
 }

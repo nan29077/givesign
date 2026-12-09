@@ -1,3 +1,4 @@
+import { DONATION_METHODS, DONATION_METHOD_LABEL } from '@/lib/donation-methods';
 import Link from 'next/link';
 import { CalendarClock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Badge, Card, CardTitle, DataRow, EmptyState, Field, Input, Notice, SectionTitle, Select, StatTile, Table, Td, Th, cx } from '@/components/ui';
@@ -121,6 +122,12 @@ export default async function StudioSettlementPage({
   const minPayoutText = formatWon(BigInt(env.payout.minAmount));
 
   // 적용 중인 수수료 정책을 실제 정산 계산식에 넣은 예시(결제 1건 기준).
+  // 후원방식별로 따로 정해진 요율(2026-12-09). 기본 정책과 다른 방식만 보여 준다.
+  const methodPolicies: { method: (typeof DONATION_METHODS)[number]; policy: NonNullable<typeof feePolicy> }[] = [];
+  for (const method of DONATION_METHODS) {
+    const p = await resolveFeePolicy(merchantId, new Date(), method);
+    if (p && p.donationMethod) methodPolicies.push({ method, policy: p });
+  }
   const feeSample = computeFees(3_000n, {
     pgFeeRate: feePolicy ? feePolicy.pgFeeRate.toString() : '0.018',
     pgFixedFee: feePolicy?.pgFixedFee ?? 0n,
@@ -739,6 +746,13 @@ export default async function StudioSettlementPage({
                       value={feePolicy.vatIncluded ? '요율에 포함 (추가 차감 없음)' : '별도 (수수료의 10% 추가 차감)'}
                     />
                     <DataRow label="적용 시작" value={formatKst(feePolicy.effectiveFrom, false)} />
+                    {methodPolicies.map((m) => (
+                      <DataRow
+                        key={m.method}
+                        label={`${DONATION_METHOD_LABEL[m.method]} 요율`}
+                        value={`결제 ${ratePercent(m.policy.pgFeeRate.toString())} · 플랫폼 ${ratePercent(m.policy.platformFeeRate.toString())} (${m.policy.vatIncluded ? '부가세 포함' : '부가세 별도'})`}
+                      />
+                    ))}
                     <DataRow
                       label={`${formatWon(feeSample.gross)} 결제 시 정산금`}
                       value={

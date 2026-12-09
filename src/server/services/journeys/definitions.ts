@@ -220,6 +220,22 @@ export const JOURNEYS: JourneyDef[] = [
           if (amount >= BigInt(Math.max(0, numOr(e.params.minAmount, 0)))) return true;
           // 첫 후원 판정은 결제 건 + 확정된 계좌이체를 함께 센다. 결제 건만 세면 통장 이체로만 후원하는 분은
           // 몇 번째든 "첫 후원" 이 되어 소액 이체마다 감사장이 나갔다(2026-11-13 점검 A-M3).
+          // "첫 후원" 은 이 실행을 시작한 후원보다 **먼저** 된 후원이 없다는 뜻이다(2026-12-09 점검 L-4).
+          // 예전에는 처리 시점의 누적 건수(1건 이하)로 봐서, 이벤트 처리가 밀린 사이 두 번째 후원이 들어오면
+          // 첫 후원까지 "첫 후원 아님" 으로 건너뛰었다. 기준 시각을 모르면(옛 실행) 예전 판단을 그대로 쓴다.
+          const ctx = e.run.context;
+          const origin = ctx.chargeId
+            ? await prisma.charge.findUnique({ where: { id: ctx.chargeId }, select: { paidAt: true } }).then((c) => c?.paidAt ?? null)
+            : ctx.offlineDonationId
+              ? await prisma.offlineDonation.findUnique({ where: { id: ctx.offlineDonationId }, select: { donatedAt: true } }).then((o) => o?.donatedAt ?? null)
+              : null;
+          if (origin) {
+            const [paidBefore, offlineBefore] = await Promise.all([
+              prisma.charge.count({ where: { merchantId: e.run.merchantId, payerId: e.run.payerId, status: { in: PAID_STATUSES }, isTest: false, paidAt: { lt: origin }, ...(ctx.chargeId ? { id: { not: ctx.chargeId } } : {}) } }),
+              prisma.offlineDonation.count({ where: { merchantId: e.run.merchantId, payerId: e.run.payerId, status: 'CONFIRMED', donatedAt: { lt: origin }, ...(ctx.offlineDonationId ? { id: { not: ctx.offlineDonationId } } : {}) } }),
+            ]);
+            return paidBefore + offlineBefore === 0 ? true : `기준 금액 미만이고 첫 후원이 아님`;
+          }
           const [paid, offline] = await Promise.all([
             prisma.charge.count({ where: { merchantId: e.run.merchantId, payerId: e.run.payerId, status: { in: PAID_STATUSES }, isTest: false } }),
             prisma.offlineDonation.count({ where: { merchantId: e.run.merchantId, payerId: e.run.payerId, status: 'CONFIRMED' } }),

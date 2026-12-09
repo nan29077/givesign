@@ -520,3 +520,22 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **AWS 배치 등록은 EventBridge 규칙 + API 목적지**(`tools/cron-schedule.ts --aws`, 실계정 검증 전 초안). Scheduler 는 API 목적지를 대상으로 쓸 수 없다. 15초 `emma-mo` 는 규칙으로 만들 수 없어 출력에서 뺀다.
 - `effect`(prisma CLI → @prisma/config 하위, 마이그레이션·생성 도구에서만 쓰임)는 `overrides` 로 ^3.22.5 고정 — `npm audit` 0건. prisma 가 고친 판을 내면 지운다.
 - **날짜에 묶인 테스트를 만들지 않는다.** 고정 날짜의 데이터(주간 계획 주·은행 파일 견본·회차 날짜)를 실제 시각에 처리하는 테스트는 기한·귀속 연도를 데이터 쪽 시각에서 구하거나 먼 미래 날짜를 쓴다. 점검 때 시계를 +5일·+50일 옮겨 전체 테스트를 돌려 확인했다.
+
+## 2026-12-09 전체 점검 조치
+
+테스트 `tests/fixes-2026-12-09.test.ts`, 화면 흐름 `e2e/member-2026-12-09-e2e.mjs`. 보고서 `docs/2026-12-09_전체점검_조치보고서.md`. 마이그레이션 `20261209100000_fee_policy_donation_method`.
+
+- **수수료는 후원자 화면에 표시하지 않는다**(대표 결정). 계좌 등록·금액 선택·확인·PIN·회원 화면·후원자 문자 어디에도 요율·수수료 금액을 넣지 않는다(`src/app/r/[token]` 소스를 테스트가 검사한다). 수수료는 관리자 `/admin/fees` 와 기관 정산 화면에서만 다룬다.
+- **후원방식별 수수료율**: `fee_policy.donation_method`(비어 있으면 모든 방식의 기본 정책, `MO`·`WEB`·`RECURRING` 이면 그 방식만 — 값은 `src/lib/donation-methods.ts`, 결제 건 `charge.channel` 과 같다). 우선순위는 `resolveFeePolicy(merchantId, now, method)` 한 곳 — 기관·방식 → 기관·기본 → 전역·방식 → 전역·기본. 결제 승인·대사·환불은 `calculateFees(…, { method: charge.channel })` 로 계산한다. **방식을 주지 않는 호출(지급일·화면 표시·연동 API)은 기본 정책만** 본다 — 방식별 정책의 지급일·문자 원가는 쓰지 않는다. 정책을 직접 조회하는 곳은 `donationMethod: null` 조건을 빼먹지 않는다. 등록·마감에서 "같은 범위" 는 (범위, 기관, 후원방식)이다. 방식별 정책 등록·마감은 최고관리자만. 카드는 예전처럼 `card_fee_policy`(사이트 설정) — 수수료 화면에는 현황만 함께 보인다.
+- **문자 후원 화면 용어**: 금액 선택 패널(`select-amount-panel.tsx`)의 문구는 `T` 객체 한 곳 — 기본은 후원 용어(후원 항목·후원하기), 상품·결제 용어와 디지털 종류 표시·"○○ 지급" 줄은 `FEATURE_GOODS` 를 켠 환경(`goods` prop)에서만. 금액 선택 안내 문자의 고지는 `NOT_YET_NOTICE`("아직 후원되지 않았습니다.") — 기관이 예전 문구로 적어 둔 본문도 고지가 있는 것으로 본다. 치환자 `{상품목록}` 은 저장된 기관 문구 호환 때문에 이름을 그대로 둔다(화면 설명만 "후원 항목 이름"). 계좌 등록·확인 화면의 표시 이름 칸에 SNS 선택을 두지 않는다(`sns_platform` 컬럼은 호환용으로만 남음).
+- **기관 후원 회원 비밀번호**(`donor-members.ts`): 변경(지금 비밀번호 확인, 다른 기기 로그인 끊음) · 찾기 `/donate/[code]/reset-password`(이메일 + **인증해 둔** 휴대폰 번호가 모두 맞을 때만 그 번호로 인증번호, 맞지 않아도 같은 응답 — 회원 여부를 알려 주지 않는다. 메일 공급자가 실연동일 때만 이메일 링크도) · 통합 관리자 임시 비밀번호(`/admin/donor-members`, 최고관리자·운영·재무, 사유 필수, 감사로그 `DONOR_MEMBER_TEMP_PASSWORD_ISSUE`). 통합 계정의 `/reset-password` 와 섞지 않는다. 인증번호·재설정 링크는 kv(5분·1시간)에만 둔다.
+- **기관 후원 회원 화면 안에서 신청**(`donor-member-flow.ts` + `actions/member-flow.ts`): 정기후원 신청 `/donate/[code]/my/recurring/new`, 자원봉사 `/donate/[code]/my/volunteer`(·`apply`), 결제수단 등록 시작. 회원 → 후원자는 휴대폰 인증으로만 잇는다 — `memberPayer`(읽기) / `ensureMemberPayer`(없으면 생성, **인증 전 회원에게는 만들지 않는다**). 신청은 기존 업무 함수(`createRecurringDonation`·`applyVolunteer`·등록 보안 링크)만 부르고 범위는 그 기관 하나다. 정기후원 신청은 휴대폰 재확인(10분) 뒤에만. 후원페이지·모집 공고의 신청 버튼은 **이 기관 회원으로 로그인했으면 회원 화면으로**, 아니면 예전처럼 통합 계정 신청서(`/my/...`)로 보낸다. 봉사 신청서 입력칸은 `components/volunteer/apply-fields.tsx` 를 두 화면이 같이 쓴다.
+  - 신청 성공 뒤 이동하는 액션에서는 `revalidatePath` 를 부르지 않는다 — 부르면 지금 화면이 다시 그려져 폼이 사라지고 `redirectTo` 이동이 실행되지 않는다(E2E 로 확인). 회원 화면은 모두 `force-dynamic` 이다.
+- **구성원 명단**(`listSupporters`)에 후원페이지 회원을 넣는다: 가입만 한 회원(휴대폰 인증 전 포함)은 역할 `MEMBER`·세그먼트 `member_only`(payerId 없음 — 후원자 상세로 가지 않는다), 후원·봉사 기록이 있는 회원은 그 후원자 행에 `member: true`.
+- **정지·반려 기관**: 문자·웹 후원 접수, 정기 출금(예전부터)에 더해 **예약 SNS 게시**(`publishOne` — 재시도 없이 FAILED, 다시 승인되면 기관이 새로 예약) · **자동 안내**(저니 실행 STOPPED, 다시 승인돼도 이어 보내지 않는다) · **발송 대기열**(SKIPPED "기관이 승인 상태가 아님")도 멈춘다. 기관 상태를 보지 않고 후원자에게 보내는 배치를 새로 만들지 않는다.
+- **차단 관계의 정기 약정**(관리자 이용 제한·기관이 후원자 차단·후원자가 기관 차단)은 출금 배치가 결제 건을 만들지 않고 `SKIPPED`("차단 관계") + 다음 주기로 넘긴다. 실패 횟수·실패 안내 문자·정지 대상이 아니다.
+- **첫 후원 판정**(후원 감사 저니)은 "이 후원보다 먼저 된 후원이 없음"(`paidAt`/`donatedAt` 기준)이다. 처리 시점의 누적 건수로 보지 않는다(이벤트 처리가 밀려도 첫 후원에 감사장).
+- **DB 없이 빌드된다.** 공용 셸(`PublicShell`)은 요청마다 설정을 읽으므로, 자기 쪽에서 쿠키·searchParams 를 쓰지 않는 공개 화면을 새로 만들면 `export const dynamic = 'force-dynamic'` 을 붙인다(안 붙이면 이미지 빌드가 DB 에 붙으려다 실패한다). 확인: `DATABASE_URL` 을 닿지 않는 주소로 두고 `npm run build`.
+- **Redis 기동 직후**: 첫 명령은 연결이 설 때까지 최대 2초 기다린다(`RedisStore.waitReady`). 기다리지 않으면 로컬에서 멀쩡한 Redis 를 두고 30초 폴백으로 돌다가, 폴백이 풀릴 때 그 사이 저장한 인증번호·본인 확인이 사라진다.
+- **E2E**: `run-all` 기본 실행에 `live-bazaar`·`member-2026-12-09` 를 넣었다(13종). 고정 날짜를 쓰지 않는다(바자회 편성 일시는 30일 뒤). `pdf-form-edit.mjs` 는 실행 옵션이 듣지 않는 최신 크로미움에서 화면 쪽 기능을 지워 같은 조건을 만든다. 재시드 때 `donor:` 카운터도 비운다.
+- 의존성: `cross-spawn` 7.1.2 · `minimatch`(typescript-estree 하위) 11.0.12 — 잠금 파일의 그 두 항목만 바꿨다(`npm audit` 0건).

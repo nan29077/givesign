@@ -1013,6 +1013,11 @@ async function publishOne(publishId: string, now: Date) {
     if (!retry) await settleItemStatus(p.itemId).catch(() => undefined);
     return retry ? ('RETRY' as const) : ('FAILED' as const);
   };
+  // 정지·반려·심사 대기 기관의 예약 게시는 올리지 않는다(2026-12-09 점검 M-4). 다시 승인된 뒤 기관이 새로 예약한다.
+  const owner = await prisma.merchantProfile.findUnique({ where: { id: p.item.merchantId }, select: { status: true, user: { select: { status: true, deletedAt: true } } } });
+  if (!owner || owner.status !== 'APPROVED' || owner.user.status !== 'ACTIVE' || owner.user.deletedAt) {
+    return fail('기관이 승인 상태가 아니어서 게시하지 않았습니다. 승인 상태로 돌아온 뒤 다시 예약해 주세요.', { noRetry: true });
+  }
   if (!channel || channel.status !== 'CONNECTED') return fail('채널 연결이 끊겼습니다. SNS 채널을 다시 연결해 주세요.', { noRetry: channel?.status === 'EXPIRED' || channel?.status === 'REVOKED' });
   if (!snsIsMockNow() && channel.mock) return fail('mock 시절 연결이라 실제로 올릴 수 없습니다. SNS 채널에서 계정 로그인으로 다시 연결해 주세요.', { noRetry: true });
   if (needsVideo(p.item.kind, p.item.videoUrl)) return fail('올릴 영상 파일이 없습니다. (영상 조립 공급자 연동 전에는 숏폼 영상이 만들어지지 않습니다)', { noRetry: true });

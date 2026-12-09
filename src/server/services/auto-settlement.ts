@@ -464,6 +464,8 @@ export async function buildPayoutDashboard(now: Date = new Date()): Promise<Payo
     prisma.feePolicy.findMany({
       where: {
         active: true,
+        // 지급일은 기본 정책(후원방식 없음)만 쓴다. 후원방식별 정책은 요율만 정한다.
+        donationMethod: null,
         effectiveFrom: { lte: now },
         OR: [{ scope: 'GLOBAL' }, { scope: 'MERCHANT', merchantId: { in: merchantIds } }],
         AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] }],

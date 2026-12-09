@@ -126,7 +126,7 @@ export async function approveRefund(refundId: string, adminUserId?: string) {
     throw new Error(res.message ?? '환불 처리에 실패했습니다.');
   }
 
-  const fees = await calculateFees(refund.charge.merchantId, refund.amount);
+  const fees = await calculateFees(refund.charge.merchantId, refund.amount, { method: refund.charge.channel });
   const now = new Date();
 
   // 환불 확정 기록과 정산 원장 반대 분개는 반드시 같은 트랜잭션이어야 한다.

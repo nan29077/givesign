@@ -1636,7 +1636,8 @@ export async function executePayment(chargeId: string, opts: { card?: CardApprov
   // 둘이 갈라져 있으면 그 사이에 프로세스가 죽었을 때
   // "결제는 성공인데 원장에는 없는" 상태가 되고, 앞쪽 조기 return 가드가
   // 재시도를 '이미 완료'로 되돌려 보내 사회복지기관이 그 금액을 영영 못 받는다.
-  const fees = cardFees ?? (await calculateFees(charge.merchantId, charge.amount));
+  // 후원방식별 요율(2026-12-09): 결제 건 채널(MO·WEB·RECURRING) 전용 정책이 있으면 그 요율, 없으면 기본 정책.
+  const fees = cardFees ?? (await calculateFees(charge.merchantId, charge.amount, { method: charge.channel }));
   try {
     await prisma.$transaction(async (tx) => {
       await tx.paymentTransaction.update({

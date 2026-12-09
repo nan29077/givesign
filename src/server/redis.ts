@@ -92,7 +92,10 @@ class RedisStore implements KvStore {
    * 일정 시간이 지나면 다시 Redis 를 시도한다.
    */
   private async useFallback(): Promise<MemoryStore | null> {
-    if (!this.fallback) return null;
+    if (!this.fallback) {
+      await this.waitReady();
+      return null;
+    }
     if (Date.now() >= this.fallbackUntil) {
       logger.info('Redis 재시도 — 인메모리 폴백을 해제합니다.');
       this.fallback = null;
@@ -104,6 +107,29 @@ class RedisStore implements KvStore {
       return null;
     }
     return this.fallback;
+  }
+
+  /**
+   * 연결이 아직 서는 중이면 잠깐 기다린다(2026-12-09).
+   *
+   * 서버를 켠 직후 첫 명령은 연결이 끝나기 전에 나간다. 대기열을 끈 연결(enableOfflineQueue=false)은 그 명령을
+   * 바로 실패시키고, 그러면 멀쩡한 Redis 를 두고 30초 동안 인메모리 폴백으로 돈다. 그 사이에 저장한 인증번호·본인 확인
+   * 상태는 폴백이 풀리는 순간 사라진다(기동 직후 1분 안에 받은 인증번호가 "유효 시간이 지났다" 로 거절됨).
+   * 폴백을 금지한 운영에서는 첫 요청이 오류로 끝난다. 이미 연결됐으면 아무것도 하지 않는다.
+   */
+  private async waitReady(): Promise<void> {
+    const client = this.client as unknown as { status?: string; once: (ev: string, fn: () => void) => void; off?: (ev: string, fn: () => void) => void };
+    const status = client.status;
+    if (status === 'ready' || status === 'end' || status === 'close') return;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        client.off?.('ready', done);
+        resolve();
+      };
+      const timer = setTimeout(done, RECONNECT_TIMEOUT_MS);
+      client.once('ready', done);
+    });
   }
 
   /**

@@ -6,13 +6,18 @@ import { useRouter } from 'next/navigation';
 import { FlaskConical, Loader2, MessageCircle } from 'lucide-react';
 import { Checkbox, Field, Input } from '@/components/ui';
 import {
+  donorChangePasswordAction,
   donorLoginAction,
   donorPhoneConfirmAction,
+  donorResetByTokenAction,
+  donorResetConfirmAction,
+  donorResetRequestAction,
   donorPhoneRequestAction,
   donorSignupAction,
   donorTestLoginAction,
   donorWithdrawAction,
   type DonorAuthState,
+  type DonorPasswordState,
   type DonorPhoneState,
 } from '@/app/actions/donor-member';
 import { MarketingConsentField } from '@/components/public/marketing-consent-field';
@@ -199,6 +204,113 @@ export function DonorTestLoginButton({ code, next }: { code: string; next: strin
       </button>
       <p className="mt-1.5 text-center text-[11px] text-ink-500">개발·검수 환경 전용. 이 기관의 테스트 후원 회원으로 바로 들어갑니다.</p>
       <ErrorLine message={state.ok ? undefined : state.message} />
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- 비밀번호 변경·찾기 (2026-12-09)
+
+function NewPasswordFields() {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="새 비밀번호" required hint="8자 이상">
+        <Input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} />
+      </Field>
+      <Field label="새 비밀번호 확인" required>
+        <Input name="passwordConfirm" type="password" autoComplete="new-password" required minLength={8} maxLength={72} />
+      </Field>
+    </div>
+  );
+}
+
+function OkLine({ message, color }: { message?: string; color: string }) {
+  return message ? <p className="rounded-xl bg-[#eef6ef] px-3.5 py-3 text-[13px] font-semibold" style={{ color }}>{message}</p> : null;
+}
+
+/** 마이페이지 > 계정: 비밀번호 변경 */
+export function DonorChangePasswordForm({ code, color }: { code: string; color: string }) {
+  const [state, action, pending] = React.useActionState<DonorPasswordState, FormData>(donorChangePasswordAction, { ok: false });
+  const formRef = React.useRef<HTMLFormElement>(null);
+  React.useEffect(() => {
+    if (state.ok) formRef.current?.reset();
+  }, [state]);
+  return (
+    <form ref={formRef} action={action} className="space-y-4">
+      <input type="hidden" name="code" value={code} />
+      <Field label="지금 쓰는 비밀번호" required>
+        <Input name="currentPassword" type="password" autoComplete="current-password" required maxLength={72} />
+      </Field>
+      <NewPasswordFields />
+      {state.ok ? <OkLine message={state.message} color={color} /> : <ErrorLine message={state.message} />}
+      <button type="submit" disabled={pending} className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl border border-ink-200 bg-white text-[14px] font-extrabold text-ink-900 disabled:opacity-60">
+        {pending ? <Loader2 size={17} strokeWidth={1.8} className="animate-spin" /> : null}
+        비밀번호 바꾸기
+      </button>
+    </form>
+  );
+}
+
+/** 비밀번호 찾기: 이메일 + 인증해 둔 휴대폰 번호 → 인증번호 → 새 비밀번호 */
+export function DonorResetPasswordForm({ code, color, loginHref, mailLive }: { code: string; color: string; loginHref: string; mailLive: boolean }) {
+  const [req, requestAction, requesting] = React.useActionState<DonorPasswordState, FormData>(donorResetRequestAction, { ok: false });
+  const [done, confirmAction, confirming] = React.useActionState<DonorPasswordState, FormData>(donorResetConfirmAction, { ok: false });
+  if (done.ok) {
+    return (
+      <div className="space-y-4">
+        <OkLine message={done.message} color={color} />
+        <Link href={loginHref} className="flex h-12 w-full items-center justify-center rounded-2xl text-[15px] font-extrabold text-white shadow-md" style={{ backgroundColor: color }}>로그인하러 가기</Link>
+      </div>
+    );
+  }
+  const codeStep = req.ok && req.codeStep;
+  return (
+    <div className="space-y-5">
+      <form action={requestAction} className="space-y-4">
+        <input type="hidden" name="code" value={code} />
+        <Field label="가입한 이메일" required>
+          <Input name="email" type="email" autoComplete="email" required maxLength={120} defaultValue={req.email ?? ''} />
+        </Field>
+        <Field label="인증해 둔 휴대폰 번호" required={!mailLive} hint={mailLive ? '휴대폰 인증을 해 두었다면 입력해 주세요. 비워 두면 재설정 링크를 메일로 보냅니다.' : '마이페이지에서 인증한 번호로 인증번호를 보냅니다.'}>
+          <Input name="phone" type="tel" inputMode="tel" placeholder="010-1234-5678" required={!mailLive} />
+        </Field>
+        {req.message ? (req.ok ? <OkLine message={req.message} color={color} /> : <ErrorLine message={req.message} />) : null}
+        {req.devCode ? <p className="text-[12.5px] text-ink-500">테스트 인증번호 <span className="font-mono font-bold text-ink-800">{req.devCode}</span></p> : null}
+        <Submit pending={requesting} label={codeStep ? '인증번호 다시 받기' : '인증번호 받기'} color={color} />
+      </form>
+      {codeStep ? (
+        <form action={confirmAction} className="space-y-4 rounded-2xl border border-ink-100 bg-ink-50/60 p-4">
+          <input type="hidden" name="code" value={code} />
+          <input type="hidden" name="email" value={req.email ?? ''} />
+          <Field label="인증번호 6자리" required>
+            <Input name="otp" inputMode="numeric" maxLength={6} required />
+          </Field>
+          <NewPasswordFields />
+          <ErrorLine message={done.ok ? undefined : done.message} />
+          <Submit pending={confirming} label="새 비밀번호로 바꾸기" color={color} />
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** 비밀번호 찾기: 이메일 링크로 들어온 경우 */
+export function DonorResetByTokenForm({ code, token, color, loginHref }: { code: string; token: string; color: string; loginHref: string }) {
+  const [state, action, pending] = React.useActionState<DonorPasswordState, FormData>(donorResetByTokenAction, { ok: false });
+  if (state.ok) {
+    return (
+      <div className="space-y-4">
+        <OkLine message={state.message} color={color} />
+        <Link href={loginHref} className="flex h-12 w-full items-center justify-center rounded-2xl text-[15px] font-extrabold text-white shadow-md" style={{ backgroundColor: color }}>로그인하러 가기</Link>
+      </div>
+    );
+  }
+  return (
+    <form action={action} className="space-y-4">
+      <input type="hidden" name="code" value={code} />
+      <input type="hidden" name="token" value={token} />
+      <NewPasswordFields />
+      <ErrorLine message={state.message} />
+      <Submit pending={pending} label="새 비밀번호로 바꾸기" color={color} />
     </form>
   );
 }

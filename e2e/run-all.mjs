@@ -32,6 +32,9 @@ const SCRIPTS = [
   ['pdf-form', '서식 원본 편집 · 미리보기', 'pdf-form-edit.mjs'],
   ['automation-2026-11-06', '승인 대기함 · 자동 안내 · 용도별 서식 · 봉사 공고 · 채널 · 배치'],
   ['upgrade-2026-11-09', '3영역 고도화(1~5차) 새 화면 — 기관·후원자·관리자·공개'],
+  // 2026-12-09: 전체 실행에 빠져 있어 고정 날짜로 깨진 것을 모르고 지나갔다. 기본 실행에 넣는다.
+  ['live-bazaar', '라이브 바자회 — 기부·매칭·영수증·편성·판매 결과·정산', 'live-bazaar-e2e.mjs'],
+  ['member-2026-12-09', '기관 후원 회원 — 비밀번호·정기후원·봉사 신청, 후원 화면 용어·수수료 비표시'],
 ];
 
 /** 기본 실행에서 빠졌지만 이름을 직접 주면 돌릴 수 있는 스크립트 */
@@ -63,7 +66,8 @@ console.log(`실행 대상 ${targets.length}종${reseed ? ' (스크립트마다 
  * 같은 번호의 속도 제한 창(60초 3건)을 채운다. 그러면 결과가 직전 실행·실행 횟수에 따라 달라진다.
  * 로컬 Redis(localhost/127.0.0.1)일 때만, 알려진 카운터 접두사만 지운다.
  */
-const COUNTER_PREFIXES = ['rl:', 'webdon:', 'velocity:', 'streak:', 'cooldown:', 'login:'];
+// 'donor:' = 기관 후원 회원 인증번호·비밀번호 찾기 발송 횟수(같은 번호 10분 3건). 재실행 때 걸리지 않게 함께 비운다.
+const COUNTER_PREFIXES = ['rl:', 'webdon:', 'velocity:', 'streak:', 'cooldown:', 'login:', 'donor:'];
 function redisUrl() {
   if (process.env.REDIS_URL) return process.env.REDIS_URL;
   try {

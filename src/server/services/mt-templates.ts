@@ -158,7 +158,7 @@ export const MO_GUIDE_MAX_LENGTH = 160;
 /** MO 안내 문자에서 쓸 수 있는 치환자. 설정 화면 안내와 검증에 함께 쓴다. */
 export const MO_GUIDE_VARIABLES = [
   { token: '{사회복지기관}', label: '사회복지기관 이름' },
-  { token: '{상품목록}', label: '판매 중인 상품 이름 (최대 4개)' },
+  { token: '{상품목록}', label: '후원 항목 이름 (최대 4개)' },
   { token: '{유효시간}', label: '링크 유효시간(분)' },
 ] as const;
 
@@ -172,6 +172,10 @@ export interface MoGuideInput {
   custom?: string | null;
 }
 
+/** 금액 선택 안내 문자에 시스템이 항상 붙이는 고지(후원 용어, 2026-12-09). */
+export const NOT_YET_NOTICE = '아직 후원되지 않았습니다.';
+const NOT_YET_NOTICES = ['아직 후원되지 않았습니다', '아직 결제되지 않았습니다'];
+
 const MO_GUIDE_TOKEN_RE = /\{(사회복지기관|상품목록|유효시간)\}/g;
 
 /**
@@ -180,6 +184,7 @@ const MO_GUIDE_TOKEN_RE = /\{(사회복지기관|상품목록|유효시간)\}/g;
  * 결제 감사 문자와는 다른 문자다. 이 문자에는 상품 선택·결제 링크가 붙고,
  * 아직 출금이 일어나지 않았다는 점을 반드시 알려야 한다(오인 결제 민원의 대부분이 여기서 난다).
  * 그래서 사회복지기관이 본문을 바꿔도 "아직 결제되지 않았습니다" 고지와 링크는 시스템이 붙인다.
+ * (2026-12-09 고지 문구는 "아직 후원되지 않았습니다" 로 쓴다.)
  */
 export function tplSelectAmount(input: MoGuideInput): TemplateOutput {
   const list = (input.productNames ?? []).slice(0, 4).join(' · ');
@@ -190,12 +195,13 @@ export function tplSelectAmount(input: MoGuideInput): TemplateOutput {
           key === '사회복지기관' ? input.merchantName : key === '상품목록' ? list : String(input.ttlMin),
         ),
       )
-    : `${input.merchantName} 결제를 진행합니다.${list ? ` (${list})` : ''} 아래 링크에서 상품과 금액을 고르고 PIN 을 입력해 주세요. (유효시간 ${input.ttlMin}분)`;
+    : `${input.merchantName} 후원을 진행합니다.${list ? ` (${list})` : ''} 아래 링크에서 후원 항목과 금액을 고르고 PIN 을 입력해 주세요. (유효시간 ${input.ttlMin}분)`;
 
   // 고지는 사회복지기관이 지울 수 없다. 본문에 이미 들어 있으면 두 번 붙이지 않는다.
-  const notice = body.includes('아직 결제되지 않았습니다') ? '' : ' 아직 결제되지 않았습니다.';
+  // 기관이 예전 문구("아직 결제되지 않았습니다")로 직접 적어 둔 본문도 고지가 있는 것으로 본다.
+  const notice = NOT_YET_NOTICES.some((n) => body.includes(n)) ? '' : ` ${NOT_YET_NOTICE}`;
   // 사회복지기관이 본문을 비워 둔 것과 같은 상태(치환 결과가 빈 문자열)면 최소 문구를 쓴다.
-  const head = body || `${input.merchantName} 결제를 진행합니다.`;
+  const head = body || `${input.merchantName} 후원을 진행합니다.`;
   const text = withLink(`[기브싸인] ${head}${notice}`, input.link);
   return { code: MT_TEMPLATE.SELECT_AMOUNT, text, masked: maskLink(text) };
 }
@@ -227,7 +233,7 @@ export function tplPinRequest(input: {
   const tag = input.mock ? ' [MOCK]' : '';
   const text = withLink(
     `[기브싸인]${tag} ${input.merchantName}에 ${formatNumber(input.amount)}원 후원을 진행합니다. ` +
-      `아직 결제되지 않았습니다. 결제 PIN 입력 링크: `,
+      `아직 후원되지 않았습니다. 결제 PIN 입력 링크: `,
     `${input.pinUrl} (유효시간: ${input.ttlMin}분)`,
   );
   return { code: MT_TEMPLATE.PIN_REQUEST, text, masked: maskLink(text) };
@@ -549,7 +555,7 @@ export function tplRecurringSelfResult(input: { merchantName: string; text: stri
 export function tplCardPaymentLink(input: { merchantName: string; amount: bigint; link: string; ttlMin: number; mock: boolean }): TemplateOutput {
   const tag = input.mock ? ' [MOCK]' : '';
   const text = withLink(
-    `[기브싸인]${tag} ${input.merchantName}에 ${formatNumber(input.amount)}원 카드 후원을 진행합니다. 아직 결제되지 않았습니다. 카드 결제 링크: `,
+    `[기브싸인]${tag} ${input.merchantName}에 ${formatNumber(input.amount)}원 카드 후원을 진행합니다. 아직 후원되지 않았습니다. 카드 결제 링크: `,
     `${input.link} (유효시간: ${input.ttlMin}분)`,
   );
   return { code: MT_TEMPLATE.CARD_PAYMENT_LINK, text, masked: maskLink(text) };
@@ -1075,7 +1081,7 @@ export const MT_TEMPLATE_META: Record<MtTemplateCode, MtTemplateMeta> = {
     label: '카드 후원 결제 링크 (웹 후원)',
     description: '웹 후원에서 카드를 고르면 그 번호로 카드 결제창 링크를 보냅니다. 링크가 들어가므로 본문을 바꾸지 않습니다.',
     editable: false,
-    defaultBody: '{사회복지기관}에 카드 후원을 진행합니다. 아직 결제되지 않았습니다. 카드 결제 링크: [보안링크]',
+    defaultBody: '{사회복지기관}에 카드 후원을 진행합니다. 아직 후원되지 않았습니다. 카드 결제 링크: [보안링크]',
     variables: [V.merchant],
   },
   [MT_TEMPLATE.RELATIONSHIP_MESSAGE]: {

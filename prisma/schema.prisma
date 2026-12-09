@@ -1671,6 +1671,9 @@ model FeePolicy {
   pgFeeRate       Decimal     @default(0.018) @map("pg_fee_rate") @db.Decimal(10, 6)
   pgFixedFee      BigInt      @default(0) @map("pg_fixed_fee")
   platformFeeRate Decimal     @default(0.15) @map("platform_fee_rate") @db.Decimal(10, 6)
+  /// 후원방식별 요율(2026-12-09). 비어 있으면 모든 후원방식의 기본 정책, 값이 있으면 그 방식(MO·WEB·RECURRING)에만 적용한다.
+  /// 카드 결제는 card_fee_policy 를 쓴다. 지급일(settlement_days)·문자 원가는 기본 정책 값만 쓴다.
+  donationMethod  String?     @map("donation_method")
   smsCost         BigInt      @default(0) @map("sms_cost")
   /// 결제일로부터 며칠(영업일) 뒤에 지급할지. 주말·공휴일은 건너뛴다.
   /// 전역 정책으로 일괄 지정하고, 사회복지기관 정책으로 개별 조정한다.
@@ -1686,6 +1689,7 @@ model FeePolicy {
   @@index([scope, active])
   /// resolveFeePolicy 는 scope·merchantId·effectiveFrom 으로 고른다.
   @@index([scope, merchantId, effectiveFrom])
+  @@index([donationMethod, effectiveFrom])
   @@map("fee_policy")
 }
 

@@ -4,14 +4,15 @@ import { prisma } from '@/server/db';
 import { kv, consumeAttempt } from '@/server/redis';
 import { clientIpFrom } from '@/server/rate-limit';
 import { newId, normalizeMerchantCode } from '@/lib/id';
-import { encrypt, generateNumericCode, generateToken, hmac, maskPhone, normalizePhone, phoneHash, safeEqual, tokenHash } from '@/lib/crypto';
+import { encrypt, generateNumericCode, generateToken, hmac, maskPhone, normalizePhone, phoneHash, randomCodeString, safeEqual, tokenHash } from '@/lib/crypto';
 import { addDays } from '@/lib/datetime';
 import { env, isLocal } from '@/lib/env';
 import { logger } from '@/lib/logger';
 import { getMtAdapter } from '@/server/adapters/mt';
 import { applyMtTemplateOverride, tplPhoneLinkVerify } from '@/server/services/mt-templates';
 import { PAID_STATUSES } from '@/components/studio/shared';
-import { sendDonorEmailVerification } from './mail';
+import { sendDonorEmailVerification, sendDonorPasswordResetMail } from './mail';
+import { mailIsLive } from '@/server/adapters/mail';
 import type { DonorMemberStatus } from '@/generated/prisma/enums';
 
 /**
@@ -408,4 +409,188 @@ export async function setDonorMemberStatus(memberId: string, status: Extract<Don
       : []),
   ]);
   return m.status;
+}
+
+// ---------------------------------------------------------------- 비밀번호 변경·찾기 (2026-12-09)
+//
+// 기관 후원 회원은 통합 계정의 /reset-password 를 쓸 수 없다(계정 표가 다르다). 그래서 회원 전용 경로를 둔다.
+//  - 변경: 로그인한 회원이 지금 비밀번호를 확인하고 바꾼다. 다른 기기의 로그인은 모두 끊는다.
+//  - 찾기 ①: 휴대폰을 인증해 둔 회원은 이메일 + 그 번호를 넣고, 그 번호로 받은 인증번호로 새 비밀번호를 정한다.
+//  - 찾기 ②: 메일 공급자가 실연동일 때만 이메일 링크(1시간·1회)를 보낸다. 아니면 보내지 않고 보냈다고 하지 않는다.
+//  - 그 밖(휴대폰 미인증 + 메일 미연동)은 통합 관리자가 임시 비밀번호를 발급한다(감사로그).
+// 요청 화면은 회원이 있는지 알려 주지 않는다(계정 열거 방지).
+
+export const DONOR_PASSWORD_MIN = 8;
+export const DONOR_PASSWORD_MAX = 72;
+const RESET_OTP_TTL_SEC = 300;
+const RESET_LINK_TTL_SEC = 3600;
+const RESET_SEND_WINDOW_SEC = 600;
+const RESET_SEND_MAX = 3;
+/** 임시 비밀번호 알파벳(혼동 문자 제외) */
+const TEMP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+
+function assertPasswordShape(password: string) {
+  if (password.length < DONOR_PASSWORD_MIN) throw new DonorMemberError(`비밀번호는 ${DONOR_PASSWORD_MIN}자 이상이어야 합니다.`);
+  if (password.length > DONOR_PASSWORD_MAX) throw new DonorMemberError(`비밀번호는 ${DONOR_PASSWORD_MAX}자 이내로 입력해 주세요.`);
+}
+
+/** 새 비밀번호를 적용하고 세션을 끊는다. keepTokenHash 를 주면 그 세션(지금 쓰는 기기)만 남긴다. */
+async function applyDonorPassword(memberId: string, password: string, keepTokenHash?: string | null) {
+  const hash = await bcrypt.hash(password, 10);
+  const now = new Date();
+  await prisma.$transaction([
+    prisma.donorMember.update({ where: { id: memberId }, data: { passwordHash: hash } }),
+    prisma.donorSession.updateMany({
+      where: { memberId, revokedAt: null, ...(keepTokenHash ? { tokenHash: { not: keepTokenHash } } : {}) },
+      data: { revokedAt: now },
+    }),
+  ]);
+}
+
+/** 간편 로그인으로만 가입한 회원인지(비밀번호를 정한 적이 없다). */
+export async function donorMemberIsSocialOnly(memberId: string): Promise<boolean> {
+  const n = await prisma.donorSocialAccount.count({ where: { memberId } });
+  return n > 0;
+}
+
+/** 로그인한 회원의 비밀번호 변경. 지금 비밀번호가 맞아야 한다. */
+export async function changeDonorPassword(org: { id: string; code: string }, member: DonorViewer, current: string, next: string) {
+  assertPasswordShape(next);
+  const failKey = `donor:pw-change-fail:${member.id}`;
+  if (Number((await kv.get(failKey)) ?? 0) >= 5) throw new DonorMemberError('비밀번호 확인을 여러 번 틀렸습니다. 15분 뒤에 다시 시도해 주세요.');
+  const row = await prisma.donorMember.findUnique({ where: { id: member.id }, select: { passwordHash: true, merchantId: true, status: true } });
+  if (!row || row.merchantId !== org.id || row.status !== 'ACTIVE') throw new DonorMemberError('로그인이 필요합니다.');
+  const ok = await bcrypt.compare(current, row.passwordHash || DUMMY_HASH);
+  if (!ok) {
+    await kv.incr(failKey, LOGIN_FAIL_WINDOW_SEC);
+    throw new DonorMemberError('지금 쓰는 비밀번호가 맞지 않습니다.');
+  }
+  if (current === next) throw new DonorMemberError('지금 쓰는 비밀번호와 다른 비밀번호를 입력해 주세요.');
+  await kv.del(failKey);
+  const jar = await cookies();
+  const token = jar.get(donorCookieName(org.code))?.value;
+  await applyDonorPassword(member.id, next, token ? tokenHash(token) : null);
+}
+
+interface ResetOtpRecord { m: string; ch: string }
+const resetOtpKey = (orgId: string, email: string) => `donor:pwreset-otp:${orgId}:${hmac(email, env.crypto.sessionSecret)}`;
+const resetTryKey = (orgId: string, email: string) => `donor:pwreset-try:${orgId}:${hmac(email, env.crypto.sessionSecret)}`;
+
+/**
+ * 비밀번호 찾기 ① — 이메일 + 인증해 둔 휴대폰 번호가 모두 맞는 회원에게만 그 번호로 인증번호를 보낸다.
+ * 맞는 회원이 없어도 같은 결과를 돌려준다(회원 여부·번호 일치 여부를 알려 주지 않는다).
+ */
+export async function requestDonorPasswordResetOtp(org: { id: string; code: string }, rawEmail: string, rawPhone: string): Promise<{ devCode?: string }> {
+  const email = normalizeEmail(rawEmail);
+  const phone = normalizePhone(rawPhone);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new DonorMemberError('이메일 형식을 확인해 주세요.');
+  if (!/^01[0-9]{8,9}$/.test(phone)) throw new DonorMemberError('휴대전화 번호 형식을 확인해 주세요. (예: 010-1234-5678)');
+  const ph = phoneHash(phone);
+  const [byEmail, byPhone] = await Promise.all([
+    kv.incr(`donor:pwreset-send:e:${org.id}:${hmac(email, env.crypto.sessionSecret)}`, RESET_SEND_WINDOW_SEC),
+    kv.incr(`donor:pwreset-send:p:${ph}`, RESET_SEND_WINDOW_SEC),
+  ]);
+  if (byEmail > RESET_SEND_MAX || byPhone > RESET_SEND_MAX) throw new DonorMemberError('인증번호 요청이 너무 잦습니다. 10분 후 다시 시도해 주세요.');
+  const member = await prisma.donorMember.findUnique({
+    where: { merchantId_email: { merchantId: org.id, email } },
+    select: { id: true, status: true, phoneHash: true, phoneVerifiedAt: true },
+  });
+  if (!member || member.status !== 'ACTIVE' || !member.phoneVerifiedAt || !member.phoneHash || !safeEqual(member.phoneHash, ph)) return {};
+  const code = generateNumericCode(6);
+  const adapter = getMtAdapter();
+  const tpl = await applyMtTemplateOverride(tplPhoneLinkVerify(code));
+  const sent = await adapter.send({ to: phone, text: tpl.text, templateCode: tpl.code });
+  if (!sent.ok) {
+    logger.error('후원 회원 비밀번호 찾기 인증번호 발송 실패', { memberId: member.id });
+    return {};
+  }
+  const rec: ResetOtpRecord = { m: member.id, ch: codeDigest(code) };
+  await kv.set(resetOtpKey(org.id, email), JSON.stringify(rec), RESET_OTP_TTL_SEC);
+  await kv.del(resetTryKey(org.id, email));
+  logger.info('후원 회원 비밀번호 찾기 인증번호 발송', { memberId: member.id });
+  return { devCode: isLocal && adapter.info().provider === 'mock' ? code : undefined };
+}
+
+/** 비밀번호 찾기 ① 확인 — 인증번호가 맞으면 새 비밀번호를 적용하고 모든 로그인을 끊는다. */
+export async function confirmDonorPasswordResetOtp(org: { id: string; code: string }, rawEmail: string, rawCode: string, password: string) {
+  assertPasswordShape(password);
+  const email = normalizeEmail(rawEmail);
+  const code = rawCode.replace(/\s/g, '');
+  if (!/^\d{6}$/.test(code)) throw new DonorMemberError('인증번호 6자리를 입력해 주세요.');
+  const key = resetOtpKey(org.id, email);
+  const raw = await kv.get(key);
+  const INVALID = '인증번호가 맞지 않거나 유효 시간이 지났습니다. 인증번호를 다시 요청해 주세요.';
+  if (!raw) throw new DonorMemberError(INVALID);
+  const rec = JSON.parse(raw) as ResetOtpRecord;
+  if (!safeEqual(codeDigest(code), rec.ch)) {
+    const remain = await consumeAttempt(resetTryKey(org.id, email), OTP_MAX_ATTEMPTS, RESET_OTP_TTL_SEC);
+    if (remain <= 0) {
+      await kv.del(key);
+      throw new DonorMemberError(`인증번호를 ${OTP_MAX_ATTEMPTS}회 잘못 입력했습니다. 처음부터 다시 시도해 주세요.`);
+    }
+    throw new DonorMemberError(`인증번호가 일치하지 않습니다. (남은 시도 ${remain}회)`);
+  }
+  await kv.del(key);
+  await kv.del(resetTryKey(org.id, email));
+  const member = await prisma.donorMember.findUnique({ where: { id: rec.m }, select: { id: true, merchantId: true, status: true, email: true } });
+  if (!member || member.merchantId !== org.id || member.status !== 'ACTIVE' || member.email !== email) throw new DonorMemberError(INVALID);
+  await applyDonorPassword(member.id, password);
+  await kv.del(`donor:login-fail:${org.id}:${hmac(email, env.crypto.sessionSecret)}`);
+}
+
+const resetLinkKey = (token: string) => `donor:pwreset-link:${tokenHash(token)}`;
+
+/**
+ * 비밀번호 찾기 ② — 이메일 링크. 메일 공급자가 실연동일 때만 보낸다(아니면 아무것도 만들지 않고 false).
+ * 회원이 없어도 호출부는 같은 문구로 답한다. 링크는 1시간·1회, 로그·화면에 남기지 않는다.
+ */
+export async function requestDonorPasswordResetMail(org: { id: string; code: string; displayName?: string }, rawEmail: string): Promise<boolean> {
+  if (!mailIsLive()) return false;
+  const email = normalizeEmail(rawEmail);
+  const n = await kv.incr(`donor:pwreset-mail:${org.id}:${hmac(email, env.crypto.sessionSecret)}`, RESET_SEND_WINDOW_SEC);
+  if (n > RESET_SEND_MAX) return true;
+  const member = await prisma.donorMember.findUnique({ where: { merchantId_email: { merchantId: org.id, email } }, select: { id: true, status: true } });
+  if (!member || member.status !== 'ACTIVE' || email.endsWith('@social.givesign.local') || email.endsWith('@deleted.local')) return true;
+  const token = generateToken(32);
+  await kv.set(resetLinkKey(token), JSON.stringify({ m: member.id, o: org.id }), RESET_LINK_TTL_SEC);
+  await sendDonorPasswordResetMail(org, email, token).catch((e) => logger.error('후원 회원 비밀번호 재설정 메일 실패', { message: (e as Error).message }));
+  return true;
+}
+
+/** 이메일 링크의 토큰이 지금 쓸 수 있는지(화면 표시용). 쓰지 않는다. */
+export async function donorPasswordResetTokenValid(org: { id: string }, token: string): Promise<boolean> {
+  if (!token || token.length > 200) return false;
+  const raw = await kv.get(resetLinkKey(token));
+  if (!raw) return false;
+  return (JSON.parse(raw) as { o: string }).o === org.id;
+}
+
+/** 비밀번호 찾기 ② 확인 — 링크는 한 번만 쓴다. */
+export async function resetDonorPasswordByToken(org: { id: string }, token: string, password: string) {
+  assertPasswordShape(password);
+  const INVALID = '재설정 링크가 만료되었거나 이미 사용되었습니다. 다시 요청해 주세요.';
+  if (!token || token.length > 200) throw new DonorMemberError(INVALID);
+  const key = resetLinkKey(token);
+  const raw = await kv.get(key);
+  if (!raw) throw new DonorMemberError(INVALID);
+  const rec = JSON.parse(raw) as { m: string; o: string };
+  if (rec.o !== org.id) throw new DonorMemberError(INVALID);
+  // 한 번만: 사용 표시를 먼저 잡는다(동시 요청 1건만 통과).
+  if (!(await kv.setnx(`${key}:used`, '1', RESET_LINK_TTL_SEC))) throw new DonorMemberError(INVALID);
+  await kv.del(key);
+  const member = await prisma.donorMember.findUnique({ where: { id: rec.m }, select: { id: true, merchantId: true, status: true } });
+  if (!member || member.merchantId !== org.id || member.status !== 'ACTIVE') throw new DonorMemberError(INVALID);
+  await applyDonorPassword(member.id, password);
+}
+
+/** 통합 관리자의 임시 비밀번호 발급. 원문은 한 번만 돌려주고 모든 로그인을 끊는다. 탈퇴·정지 회원은 거절. */
+export async function issueDonorTempPassword(memberId: string): Promise<{ password: string; merchantId: string; emailMasked: string }> {
+  const m = await prisma.donorMember.findUnique({ where: { id: memberId }, select: { id: true, status: true, merchantId: true, email: true } });
+  if (!m) throw new DonorMemberError('회원을 찾을 수 없습니다.');
+  if (m.status !== 'ACTIVE') throw new DonorMemberError('정상 상태의 회원에게만 임시 비밀번호를 발급할 수 있습니다.');
+  const password = `${randomCodeString(TEMP_ALPHABET, 10)}!`;
+  await applyDonorPassword(m.id, password);
+  await kv.del(`donor:login-fail:${m.merchantId}:${hmac(m.email, env.crypto.sessionSecret)}`);
+  const [local, domain = ''] = m.email.split('@');
+  return { password, merchantId: m.merchantId, emailMasked: `${local!.slice(0, 2)}${'*'.repeat(Math.max(1, local!.length - 2))}@${domain}` };
 }

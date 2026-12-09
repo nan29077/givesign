@@ -1,3 +1,4 @@
+import { donationMethodOf } from '@/lib/donation-methods';
 import { prisma, withAdvisoryLock } from '@/server/db';
 import { newId } from '@/lib/id';
 import { encrypt, decrypt, maskResident, normalizeResident } from '@/lib/crypto';
@@ -239,22 +240,44 @@ export function feeRatesOf(policy: FeeRates | null | undefined): FeeRates {
   };
 }
 
-export async function resolveFeePolicy(merchantId: string, now: Date = new Date()) {
+/**
+ * 적용할 수수료 정책.
+ *
+ * `method`(후원방식: MO·WEB·RECURRING)를 주면 그 방식 전용 정책을 먼저 찾고, 없으면 기본 정책(방식 없음)을 쓴다.
+ * 우선순위: 기관 개별·방식 → 기관 개별·기본 → 전역·방식 → 전역·기본.
+ * `method` 를 주지 않으면 예전과 같이 기본 정책만 본다(지급일·화면 표시·연동 API 가 이 값을 쓴다).
+ */
+export async function resolveFeePolicy(merchantId: string, now: Date = new Date(), method?: string | null) {
+  const wanted = donationMethodOf(method);
   const rows = await prisma.feePolicy.findMany({
     // 시행일 전/종료 후 정책은 적용하지 않는다. (예약 수수료가 즉시 반영돼 정산액이 틀어지는 것을 막는다)
     where: {
       active: true,
       effectiveFrom: { lte: now },
       OR: [{ scope: 'GLOBAL' }, { scope: 'MERCHANT', merchantId }],
-      AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] }],
+      AND: [
+        { OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] },
+        { OR: [{ donationMethod: null }, ...(wanted ? [{ donationMethod: wanted }] : [])] },
+      ],
     },
     orderBy: { effectiveFrom: 'desc' },
   });
-  return rows.find((r) => r.scope === 'MERCHANT') ?? rows.find((r) => r.scope === 'GLOBAL') ?? null;
+  const pick = (scope: 'GLOBAL' | 'MERCHANT', m: string | null) => rows.find((r) => r.scope === scope && r.donationMethod === m);
+  return (
+    (wanted ? pick('MERCHANT', wanted) : undefined) ??
+    pick('MERCHANT', null) ??
+    (wanted ? pick('GLOBAL', wanted) : undefined) ??
+    pick('GLOBAL', null) ??
+    null
+  );
 }
 
-export async function calculateFees(merchantId: string, amount: bigint): Promise<FeeBreakdown> {
-  const policy = await resolveFeePolicy(merchantId);
+/**
+ * 수수료 계산. `opts.method` 에 결제 건의 채널(`charge.channel`)을 주면 후원방식별 요율이 적용된다.
+ * 주지 않으면 기본 정책으로 계산한다(예전 동작).
+ */
+export async function calculateFees(merchantId: string, amount: bigint, opts: { method?: string | null; now?: Date } = {}): Promise<FeeBreakdown> {
+  const policy = await resolveFeePolicy(merchantId, opts.now ?? new Date(), opts.method);
   return computeFees(
     amount,
     feeRatesOf(
