@@ -141,7 +141,7 @@ export async function updatePayerNickname(
 
   const raw = String(formData.get('nickname') ?? '');
   const checked = await validatePayerName(raw);
-  if (!checked.ok) return { ok: false, message: checked.message ?? '닉네임을 다시 입력해 주세요.' };
+  if (!checked.ok) return { ok: false, message: checked.message ?? '표시 이름을 다시 입력해 주세요.' };
 
   await prisma.payerProfile.update({
     where: { id: ctx.payer.id },
@@ -153,8 +153,8 @@ export async function updatePayerNickname(
     ok: true,
     message:
       checked.value.length > 0
-        ? '닉네임이 저장되었습니다. 다음 결제부터 적용됩니다.'
-        : '닉네임을 지웠습니다. 기본 이름으로 표시됩니다.',
+        ? '표시 이름이 저장되었습니다. 다음 후원부터 적용됩니다.'
+        : '표시 이름을 지웠습니다. 기본 이름으로 표시됩니다.',
   };
 }
 

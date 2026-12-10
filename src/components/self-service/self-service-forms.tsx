@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
+import { useRedirectingAction } from '@/components/ui/use-redirecting-action';
 import { ShieldCheck } from 'lucide-react';
 import { Button, Field, Input, Notice, Select, cx } from '@/components/ui';
 import {
@@ -45,15 +46,11 @@ export function SelfServiceForm({
   className?: string;
   size?: 'sm' | 'md' | 'lg';
 }) {
-  const [state, formAction, pending] = React.useActionState(action, initial);
+  // 이동은 응답을 받은 자리에서 예약한다(폼이 다시 그려져 사라져도 이동한다 — useRedirectingAction).
+  const [state, formAction, pending] = React.useActionState(useRedirectingAction(action, 500), initial);
   const router = useRouter();
   React.useEffect(() => {
-    if (!state.ok) return;
-    if (state.redirectTo) {
-      const t = setTimeout(() => router.push(state.redirectTo!), 500);
-      return () => clearTimeout(t);
-    }
-    router.refresh();
+    if (state.ok && !state.redirectTo) router.refresh();
   }, [state, router]);
   return (
     <form

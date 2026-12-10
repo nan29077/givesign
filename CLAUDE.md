@@ -530,7 +530,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **문자 후원 화면 용어**: 금액 선택 패널(`select-amount-panel.tsx`)의 문구는 `T` 객체 한 곳 — 기본은 후원 용어(후원 항목·후원하기), 상품·결제 용어와 디지털 종류 표시·"○○ 지급" 줄은 `FEATURE_GOODS` 를 켠 환경(`goods` prop)에서만. 금액 선택 안내 문자의 고지는 `NOT_YET_NOTICE`("아직 후원되지 않았습니다.") — 기관이 예전 문구로 적어 둔 본문도 고지가 있는 것으로 본다. 치환자 `{상품목록}` 은 저장된 기관 문구 호환 때문에 이름을 그대로 둔다(화면 설명만 "후원 항목 이름"). 계좌 등록·확인 화면의 표시 이름 칸에 SNS 선택을 두지 않는다(`sns_platform` 컬럼은 호환용으로만 남음).
 - **기관 후원 회원 비밀번호**(`donor-members.ts`): 변경(지금 비밀번호 확인, 다른 기기 로그인 끊음) · 찾기 `/donate/[code]/reset-password`(이메일 + **인증해 둔** 휴대폰 번호가 모두 맞을 때만 그 번호로 인증번호, 맞지 않아도 같은 응답 — 회원 여부를 알려 주지 않는다. 메일 공급자가 실연동일 때만 이메일 링크도) · 통합 관리자 임시 비밀번호(`/admin/donor-members`, 최고관리자·운영·재무, 사유 필수, 감사로그 `DONOR_MEMBER_TEMP_PASSWORD_ISSUE`). 통합 계정의 `/reset-password` 와 섞지 않는다. 인증번호·재설정 링크는 kv(5분·1시간)에만 둔다.
 - **기관 후원 회원 화면 안에서 신청**(`donor-member-flow.ts` + `actions/member-flow.ts`): 정기후원 신청 `/donate/[code]/my/recurring/new`, 자원봉사 `/donate/[code]/my/volunteer`(·`apply`), 결제수단 등록 시작. 회원 → 후원자는 휴대폰 인증으로만 잇는다 — `memberPayer`(읽기) / `ensureMemberPayer`(없으면 생성, **인증 전 회원에게는 만들지 않는다**). 신청은 기존 업무 함수(`createRecurringDonation`·`applyVolunteer`·등록 보안 링크)만 부르고 범위는 그 기관 하나다. 정기후원 신청은 휴대폰 재확인(10분) 뒤에만. 후원페이지·모집 공고의 신청 버튼은 **이 기관 회원으로 로그인했으면 회원 화면으로**, 아니면 예전처럼 통합 계정 신청서(`/my/...`)로 보낸다. 봉사 신청서 입력칸은 `components/volunteer/apply-fields.tsx` 를 두 화면이 같이 쓴다.
-  - 신청 성공 뒤 이동하는 액션에서는 `revalidatePath` 를 부르지 않는다 — 부르면 지금 화면이 다시 그려져 폼이 사라지고 `redirectTo` 이동이 실행되지 않는다(E2E 로 확인). 회원 화면은 모두 `force-dynamic` 이다.
+  - 신청 성공 뒤 이동은 폼의 `useRedirectingAction` 이 응답을 받은 자리에서 예약한다(2026-12-10 — 아래 절). 회원 화면은 모두 `force-dynamic` 이다.
 - **구성원 명단**(`listSupporters`)에 후원페이지 회원을 넣는다: 가입만 한 회원(휴대폰 인증 전 포함)은 역할 `MEMBER`·세그먼트 `member_only`(payerId 없음 — 후원자 상세로 가지 않는다), 후원·봉사 기록이 있는 회원은 그 후원자 행에 `member: true`.
 - **정지·반려 기관**: 문자·웹 후원 접수, 정기 출금(예전부터)에 더해 **예약 SNS 게시**(`publishOne` — 재시도 없이 FAILED, 다시 승인되면 기관이 새로 예약) · **자동 안내**(저니 실행 STOPPED, 다시 승인돼도 이어 보내지 않는다) · **발송 대기열**(SKIPPED "기관이 승인 상태가 아님")도 멈춘다. 기관 상태를 보지 않고 후원자에게 보내는 배치를 새로 만들지 않는다.
 - **차단 관계의 정기 약정**(관리자 이용 제한·기관이 후원자 차단·후원자가 기관 차단)은 출금 배치가 결제 건을 만들지 않고 `SKIPPED`("차단 관계") + 다음 주기로 넘긴다. 실패 횟수·실패 안내 문자·정지 대상이 아니다.
@@ -539,3 +539,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **Redis 기동 직후**: 첫 명령은 연결이 설 때까지 최대 2초 기다린다(`RedisStore.waitReady`). 기다리지 않으면 로컬에서 멀쩡한 Redis 를 두고 30초 폴백으로 돌다가, 폴백이 풀릴 때 그 사이 저장한 인증번호·본인 확인이 사라진다.
 - **E2E**: `run-all` 기본 실행에 `live-bazaar`·`member-2026-12-09` 를 넣었다(13종). 고정 날짜를 쓰지 않는다(바자회 편성 일시는 30일 뒤). `pdf-form-edit.mjs` 는 실행 옵션이 듣지 않는 최신 크로미움에서 화면 쪽 기능을 지워 같은 조건을 만든다. 재시드 때 `donor:` 카운터도 비운다.
 - 의존성: `cross-spawn` 7.1.2 · `minimatch`(typescript-estree 하위) 11.0.12 — 잠금 파일의 그 두 항목만 바꿨다(`npm audit` 0건).
+
+## 2026-12-10 전체 점검 조치
+
+테스트 `tests/fixes-2026-12-10.test.ts`, 화면 흐름 `e2e/fixes-2026-12-10-e2e.mjs`. 보고서 `docs/2026-12-10_전체점검_조치보고서.md`. 마이그레이션 없음.
+
+- **성공 뒤 이동은 `useRedirectingAction`**(`src/components/ui/use-redirecting-action.ts`). 액션이 `redirectTo` 를 돌려주면 응답을 받은 자리에서 이동을 예약한다. 폼의 `useEffect` 에 `setTimeout(() => router.push(…))` 을 걸지 않는다 — 액션이 `revalidatePath` 를 부르면 같은 응답에서 화면이 다시 그려지고, 폼이 사라지는 화면(보관 뒤 "보관됨", 신청 뒤 "이미 신청함")에서는 폼이 새 상태를 받기 전에 언마운트되어 이동이 실행되지 않는다. `ActionForm`·`DonorActionForm`·`SelfServiceForm`·캠페인 마법사가 이 훅을 쓴다. `redirectTo` 를 돌려주는 새 폼도 같은 훅을 쓴다.
+- **후원자 상세(`/studio/donors/[payerId]`)는 `donorRelation`(supporters.ts)으로 연다.** 결제 연결 행(`payer_merchant_link`)은 결제 성공·계좌 등록 때만 생기므로, 정기 약정만 한 사람·봉사만 신청한 사람·계좌이체로만 후원한 사람·기관 명단에서 이어진 사람·병합 대상 후원자는 연결 행이 없다. 구성원 명단이 줄을 만드는 기준과 상세가 열리는 기준은 같아야 한다(명단 링크가 404 가 되지 않게). 아무 관계 없는 후원자는 열리지 않는다.
+- **수신 설정도 같은 기준.** 알림 설정(`notificationSettings`)·`/my/agreements` 는 연결 행이 없는 기관(진행 중 정기 약정·접수/승인/완료 봉사 신청 — `relatedMerchantsWithoutLink`)도 보여 주고, 월간 안내 수신 거부(`setNoticeOptOut`)·소식 수신 동의는 그때 연결 행을 만든다. 보기만 해서는 행을 만들지 않고, 아무 관계 없는 기관에는 만들지 않는다. 월간 안내 수신 거부를 `payerMerchantLink.updateMany` 로 직접 쓰지 않는다.
+- **화면에 코드값을 그대로 내보내지 않는다.** 동의 종류 `consentTypeLabel`, 관리자 권한 `adminPermissionLabel`(labels.ts), 기관 유형 `ORG_TYPE_LABEL`, 문자 템플릿 `MT_TEMPLATE_META[code].label`. 기관 화면에는 환경변수 이름(`LLM_PROVIDER` 등)·내부 코드(`CONFIRM_LINK`·`SELF_ONLY`)를 적지 않는다(관리자 화면의 운영 안내, `/studio/docs` 연동 문서, 감사로그·문자 템플릿 관리 화면의 코드는 그대로 둔다).
+- **후원자 화면 용어**: 후원자가 정하는 이름은 "표시 이름"(오류 문구 포함, `닉네임` 을 쓰지 않는다 — 폼 필드 이름 `nickname` 은 그대로). 마이페이지·확인 화면은 "후원 금액·후원 한도·후원 차단·누적 후원·후원 일시". "결제수단·결제 PIN·결제사·내통장결제" 와 결제사 모의 화면, 서비스 계층의 "결제는 진행되지 않았습니다" 류 안내 문구는 그대로 둔다.
+- **현물 영수증 발급(`issueInKindReceiptTx`)은 관계를 차례로 읽는다.** 트랜잭션 안에서 형제 관계 3개 이상을 `include` 로 한꺼번에 읽으면 Prisma 가 같은 연결에 쿼리를 동시에 보내 pg 폐기 예정 경고가 난다. 트랜잭션 안에서는 형제 include 를 2개 이하로 두거나 차례로 읽는다.
+- **점검 방법(되풀이할 것)**: ① 역할별 전체 화면 순회(상태 코드·콘솔 오류·깨진 이미지·모바일 가로 넘침·코드값 노출·라벨 없는 입력칸) ② 모든 동적 경로·목록 화면에 잘못된 값 넣기(5xx 0건이어야 한다) ③ 시계를 1월 초·1월 말로 옮긴 전체 테스트(임시 설정 파일로만, 끝나면 지운다).

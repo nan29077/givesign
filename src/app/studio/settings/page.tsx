@@ -996,8 +996,8 @@ export default async function StudioSettingsPage({
                 <Badge tone="neutral">읽기 전용</Badge>
               </div>
               <div className="mb-3">
-                <DataRow label="확인형 (CONFIRM_LINK)" value={paymentModeLabel.CONFIRM_LINK} />
-                <DataRow label="즉시형 (DIRECT_TRIGGER)" value={paymentModeLabel.DIRECT_TRIGGER} />
+                <DataRow label="확인형" value="안내 문자의 링크에서 금액을 확인한 뒤 후원합니다" />
+                <DataRow label="즉시형" value="문자를 받는 즉시 출금합니다" />
                 <DataRow
                   label="즉시형 허용 여부"
                   value={
@@ -1010,7 +1010,7 @@ export default async function StudioSettingsPage({
                 />
               </div>
               <Notice tone="warning" title="즉시형은 사회복지기관이 켤 수 없습니다">
-                즉시형(DIRECT_TRIGGER)은 금융사 서면승인 등록 후 통합 관리자만 활성화할 수 있습니다. 문자 수신 즉시
+                즉시형은 금융사 서면승인 등록 후 통합 관리자만 활성화할 수 있습니다. 문자 수신 즉시
                 출금이 일어나는 방식이므로, 서면승인 없이 사용하면 전자금융거래 관련 규정을 위반할 수 있습니다.
               </Notice>
             </Card>

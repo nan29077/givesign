@@ -80,7 +80,7 @@ export const SNS_PLATFORM_GUIDE: Record<SnsPlatform, { need: string; review: str
   },
   TIKTOK: {
     need: '기관 틱톡 계정',
-    review: '틱톡 Content Posting API 감사. 감사 전에는 비공개(나만 보기, SELF_ONLY)로만 올라가며, 영상·사진 주소의 도메인 소유 확인이 필요합니다.',
+    review: '틱톡 Content Posting API 감사. 감사 전에는 비공개(나만 보기)로만 올라가며, 영상·사진 주소의 도메인 소유 확인이 필요합니다.',
   },
   NAVER_BLOG: {
     need: '기관 네이버 블로그',

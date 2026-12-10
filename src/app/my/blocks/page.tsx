@@ -55,16 +55,16 @@ export default async function MyBlocksPage() {
           <ChevronLeft size={14} strokeWidth={1.8} />
           내 정보로 돌아가기
         </Link>
-        <h2 className="mt-1 text-[18px] font-black tracking-[-0.025em] text-ink-900">결제 차단</h2>
+        <h2 className="mt-1 text-[18px] font-black tracking-[-0.025em] text-ink-900">후원 차단</h2>
       </div>
-      <Notice tone="brand" title="사회복지기관별 결제 차단">
-        차단하면 해당 사회복지기관에 보낸 문자는 결제로 접수되지 않습니다. 실수로 반복 발송하는 것을 막고 싶을 때
+      <Notice tone="brand" title="사회복지기관별 후원 차단">
+        차단하면 해당 사회복지기관에 보낸 문자는 후원으로 접수되지 않습니다. 실수로 반복 발송하는 것을 막고 싶을 때
         사용하세요. 차단은 언제든 해제할 수 있습니다.
       </Notice>
 
       {links.length === 0 ? (
         <EmptyState
-          title="결제한 사회복지기관이 없습니다"
+          title="후원한 사회복지기관이 없습니다"
           description="문자후원을 이용하면 사회복지기관별 차단을 설정할 수 있습니다."
         />
       ) : (
@@ -88,7 +88,7 @@ export default async function MyBlocksPage() {
                       </p>
                       {blocked ? <Badge tone="danger">차단됨</Badge> : null}
                       {blockedByMerchant ? <Badge tone="neutral">사회복지기관이 차단함</Badge> : null}
-                      {!blocked && !blockedByMerchant ? <Badge tone="success">결제 가능</Badge> : null}
+                      {!blocked && !blockedByMerchant ? <Badge tone="success">후원 가능</Badge> : null}
                     </div>
                     <p className="mt-1 text-[12.5px] text-ink-400">
                       누적 {formatWon(l.totalAmount)} · {formatNumber(l.totalCount)}건

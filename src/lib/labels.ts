@@ -226,3 +226,25 @@ export const chargeChannelLabel: Record<string, { short: string; long: string }>
 export function channelLabel(channel: string, form: 'short' | 'long' = 'short'): string {
   return (chargeChannelLabel[channel] ?? chargeChannelLabel.MO)[form];
 }
+
+/** 관리자 권한 이름. 화면에는 코드값(SUPER_ADMIN 등) 대신 이 이름을 쓴다. */
+export const adminPermissionLabel: Record<string, string> = {
+  SUPER_ADMIN: '최고 관리자',
+  OPERATION: '운영',
+  FINANCE: '재무',
+  SUPPORT: '고객지원',
+  READ_ONLY: '읽기 전용',
+};
+
+/** 동의 종류 이름(후원자 동의 이력·관리자 후원자 상세 공용). */
+export const consentTypeLabel: Record<string, string> = {
+  TERMS_SERVICE: '서비스 이용약관',
+  PRIVACY: '개인정보 수집 및 이용',
+  E_FINANCE: '전자금융거래 이용약관',
+  WITHDRAWAL_AGREE: '출금이체 동의',
+  AGE_CONFIRM: '만 19세 이상 확인',
+  MARKETING: '마케팅 정보 수신 (선택)',
+  RECEIPT_ISSUANCE: '기부금영수증 발급 정보 수집·이용',
+  RECURRING_DEBIT: '정기후원 자동 출금',
+  VOLUNTEER_PRIVACY: '자원봉사 개인정보',
+};

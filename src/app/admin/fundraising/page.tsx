@@ -13,6 +13,7 @@ import { ProgressBar } from '@/components/public/progress-bar';
 import { campaignProgress, campaignStatusLabel } from '@/lib/fundraising';
 import { moCommandKind } from '@/lib/mo-commands';
 import { PAID_STATUSES } from '@/components/studio/shared';
+import { ORG_TYPE_LABEL } from '@/components/studio/organization-info-form';
 import { formatKst, kstDateKey } from '@/lib/datetime';
 import { formatNumber, formatWon } from '@/lib/money';
 
@@ -224,7 +225,7 @@ async function OrgsTab({ orgs }: { orgs: Array<Awaited<ReturnType<typeof prisma.
           return (
             <tr key={o.id}>
               <Td><Link href={`/admin/merchants?q=${encodeURIComponent(o.code)}`} className="font-semibold text-ink-900 hover:underline">{o.displayName}</Link> <span className="font-mono text-[11px] text-ink-400">{o.code}</span></Td>
-              <Td>{o.orgType ?? <span className="text-ink-300">-</span>}</Td>
+              <Td>{o.orgType ? (ORG_TYPE_LABEL[o.orgType] ?? o.orgType) : <span className="text-ink-300">-</span>}</Td>
               <Td>{moMap.get(o.id) ? <Badge tone="success">{moMap.get(o.id)}개</Badge> : <Badge tone="warning">미배정</Badge>}</Td>
               <Td>{o.donationPage?.published ? <Badge tone="success">공개</Badge> : <span className="text-ink-400">비공개</span>}</Td>
               <Td>{r.ok ? <Badge tone="success">준비됨</Badge> : <span className="text-[12px] text-ink-500">{r.missing.join(' · ')}</span>}</Td>

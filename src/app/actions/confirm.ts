@@ -88,7 +88,7 @@ export async function updatePayerNicknameAction(
 
   try {
     const serverCheck = await validatePayerName(trimmed);
-    if (!serverCheck.ok) return { ok: false, message: serverCheck.message ?? '닉네임을 다시 입력해 주세요.' };
+    if (!serverCheck.ok) return { ok: false, message: serverCheck.message ?? '표시 이름을 다시 입력해 주세요.' };
 
     await prisma.payerProfile.update({
       where: { id: charge.payerId },
@@ -99,6 +99,6 @@ export async function updatePayerNicknameAction(
     });
     return { ok: true };
   } catch (e) {
-    return { ok: false, message: (e as Error).message || '닉네임 저장에 실패했습니다.' };
+    return { ok: false, message: (e as Error).message || '표시 이름 저장에 실패했습니다.' };
   }
 }

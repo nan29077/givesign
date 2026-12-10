@@ -96,18 +96,18 @@ export default async function MyChargesPage({
       {/* 요약 한 줄 */}
       <div className="flex items-end justify-between rounded-2xl bg-ink-900 px-5 py-4 text-white">
         <div>
-          <p className="text-[11.5px] font-semibold text-white/60">누적 결제</p>
+          <p className="text-[11.5px] font-semibold text-white/60">누적 후원</p>
           <p className="mt-1 text-[24px] font-black tracking-[-0.035em] tabular-nums">
             {formatWon(paidAgg._sum.amount ?? 0n)}
           </p>
         </div>
         <p className="text-[12.5px] font-semibold text-white/70 tabular-nums">
-          결제 완료 {formatNumber(paidAgg._count._all)}건
+          후원 완료 {formatNumber(paidAgg._count._all)}건
         </p>
       </div>
 
       {charges.length === 0 ? (
-        <EmptyState title="후원 내역이 없습니다" description="서비스에 안내된 번호로 문자를 보내 결제하면 이곳에 표시됩니다." />
+        <EmptyState title="후원 내역이 없습니다" description="서비스에 안내된 번호로 문자를 보내 후원하면 이곳에 표시됩니다." />
       ) : (
         <ul className="space-y-2">
           {charges.map((d) => {
@@ -170,7 +170,7 @@ export default async function MyChargesPage({
                         <dd className="break-all text-right font-mono font-semibold text-ink-900">{d.transactionNo}</dd>
                       </div>
                       <div className="flex items-center justify-between gap-3">
-                        <dt className="text-ink-400">결제 일시</dt>
+                        <dt className="text-ink-400">후원 일시</dt>
                         <dd className="tabular-nums text-ink-700">{d.paidAt ? formatKst(d.paidAt, false) : '-'}</dd>
                       </div>
                       {point ? (
@@ -199,7 +199,7 @@ export default async function MyChargesPage({
                         disabledReason={
                           refundOpen
                             ? `환불 ${refundStatusLabel[refund!.status].text} 상태`
-                            : '결제 완료 건만 환불 요청 가능'
+                            : '후원 완료 건만 환불 요청 가능'
                         }
                       />
                       <p className="text-right">

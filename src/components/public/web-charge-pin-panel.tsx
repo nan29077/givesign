@@ -211,7 +211,7 @@ export function WebChargePinPanel({
         <>
           {/* 단계 표시 */}
           <div className="mb-4 flex min-w-0 items-center gap-1.5" aria-label="후원 진행 단계">
-            {(['금액·메시지', '번호 입력', 'PIN 입력', '결제 완료'] as const).map((label, i) => {
+            {(['금액·메시지', '번호 입력', 'PIN 입력', '후원 완료'] as const).map((label, i) => {
               const idx =
                 phase === 'compose' ? 0 : phase === 'done' ? 3 : phase === 'waiting' ? 2 : 1;
               const on = i <= idx;
@@ -279,7 +279,7 @@ export function WebChargePinPanel({
                       value={customAmount}
                       onChange={(e) => setCustomAmount(e.target.value.replace(/[^\d]/g, ''))}
                       placeholder={`${minAmount} ~ ${maxAmount}`}
-                      aria-label="직접 입력 결제 금액"
+                      aria-label="직접 입력 후원 금액"
                       className={cx(inputClass, 'w-40 min-w-0 flex-1 text-right font-bold tabular-nums sm:w-44 sm:flex-none')}
                     />
                     <span className="text-[14px] font-bold text-ink-700">원</span>
@@ -402,7 +402,7 @@ export function WebChargePinPanel({
                 ) : null}
               </form>
               <p className="text-center text-[11.5px] leading-relaxed text-ink-400">
-                이 단계에서는 출금되지 않습니다. 문자로 받은 링크에서 PIN 을 입력해야 결제가 완료됩니다.
+                이 단계에서는 출금되지 않습니다. 문자로 받은 링크에서 PIN 을 입력해야 후원이 완료됩니다.
               </p>
               <button
                 type="button"
@@ -418,7 +418,7 @@ export function WebChargePinPanel({
           {phase === 'register' ? (
             <div className="space-y-3">
               <Notice tone="warning" title="결제수단 등록이 필요합니다">
-                처음 한 번만 본인 명의 계좌를 등록하면 이후에는 바로 결제할 수 있습니다. 등록 링크는 입력하신 번호로
+                처음 한 번만 본인 명의 계좌를 등록하면 이후에는 바로 후원할 수 있습니다. 등록 링크는 입력하신 번호로
                 문자를 보내 드립니다.
               </Notice>
               {view.message ? <Notice tone="neutral">{view.message}</Notice> : null}
@@ -452,7 +452,7 @@ export function WebChargePinPanel({
                 </p>
                 <p className="mt-1 text-[13px] leading-relaxed text-ink-600">
                   {view.phoneMasked ? `${view.phoneMasked} 번호로 ` : ''}보낸 문자의 링크를 열어 결제 PIN 을 입력하면
-                  결제가 완료됩니다.
+                  후원이 완료됩니다.
                 </p>
                 {expiresAtMs > 0 ? (
                   <span
@@ -475,11 +475,11 @@ export function WebChargePinPanel({
 
               {expired ? (
                 <Notice tone="warning" title="링크가 만료됐습니다">
-                  PIN 입력 시간이 지나 결제가 자동 취소됩니다. 결제는 진행되지 않았습니다. 다시 시도해 주세요.
+                  PIN 입력 시간이 지나 자동 취소됩니다. 출금은 진행되지 않았습니다. 다시 시도해 주세요.
                 </Notice>
               ) : (
                 <Notice tone="brand">
-                  {view.message ?? '문자를 확인하는 동안 이 창을 닫지 마세요. 결제가 완료되면 자동으로 안내됩니다.'}
+                  {view.message ?? '문자를 확인하는 동안 이 창을 닫지 마세요. 후원이 완료되면 자동으로 안내됩니다.'}
                 </Notice>
               )}
 

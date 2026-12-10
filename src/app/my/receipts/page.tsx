@@ -135,7 +135,7 @@ export default async function MyReceiptsPage({ searchParams }: { searchParams: P
         )}
       </Card>
       <Notice tone="neutral">
-        영수증은 결제가 완료된 후원만 포함되며, 환불된 후원은 제외됩니다. 발급된 영수증에 포함된 후원이 환불되면 영수증은 무효 처리되고 기관이 남은 금액으로 재발급합니다. 문의는 <Link href="/support" className="font-bold underline">고객센터</Link>로 보내 주세요.
+        영수증은 완료된 후원만 포함되며, 환불된 후원은 제외됩니다. 발급된 영수증에 포함된 후원이 환불되면 영수증은 무효 처리되고 기관이 남은 금액으로 재발급합니다. 문의는 <Link href="/support" className="font-bold underline">고객센터</Link>로 보내 주세요.
       </Notice>
     </div>
   );

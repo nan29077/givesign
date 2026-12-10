@@ -108,17 +108,17 @@ export function checkPayerName(raw: string): PayerNameCheck {
   // 이모지·한글 등은 코드 포인트 기준으로 세야 길이가 사람 감각과 맞는다.
   const length = [...value].length;
   if (length < PAYER_NAME_MIN) {
-    return { ok: false, value, message: `닉네임은 ${PAYER_NAME_MIN}자 이상 입력해 주세요.` };
+    return { ok: false, value, message: `표시 이름은 ${PAYER_NAME_MIN}자 이상 입력해 주세요.` };
   }
   if (length > PAYER_NAME_MAX) {
-    return { ok: false, value, message: `닉네임은 ${PAYER_NAME_MAX}자 이내로 입력해 주세요.` };
+    return { ok: false, value, message: `표시 이름은 ${PAYER_NAME_MAX}자 이내로 입력해 주세요.` };
   }
   // 후원 내역과 사회복지기관 화면에 그대로 나가므로 링크·연락처는 애초에 막는다.
   if (/(https?:\/\/|www\.)/i.test(value)) {
-    return { ok: false, value, message: '닉네임에는 링크를 넣을 수 없습니다.' };
+    return { ok: false, value, message: '표시 이름에는 링크를 넣을 수 없습니다.' };
   }
   if (/\d{6,}/.test(value)) {
-    return { ok: false, value, message: '닉네임에 연락처처럼 보이는 숫자는 넣을 수 없습니다.' };
+    return { ok: false, value, message: '표시 이름에 연락처처럼 보이는 숫자는 넣을 수 없습니다.' };
   }
   return { ok: true, value };
 }

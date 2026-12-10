@@ -28,7 +28,7 @@ export class AiDraftError extends Error {}
 
 export function aiDraftAvailability(adapter: LlmAdapter = getLlmAdapter()) {
   const info = adapter.info();
-  if (info.mode === 'mock') return { available: false, provider: info.provider, model: info.model, message: 'AI 공급자 연결 후 사용할 수 있습니다. (LLM_PROVIDER 설정 필요)' };
+  if (info.mode === 'mock') return { available: false, provider: info.provider, model: info.model, message: 'AI 공급자 연결 후 사용할 수 있습니다.' };
   if (!llmUsable(adapter)) return { available: false, provider: info.provider, model: info.model, message: `AI 공급자 설정이 비어 있습니다: ${info.missingCredentials.join(', ')}` };
   return { available: true, provider: info.provider, model: info.model, message: '' };
 }

@@ -47,7 +47,7 @@ export function MerchantCodeForm({ autoFocus = false, target = 'charge' }: { aut
             setMatches(null);
             setError(null);
           }}
-          placeholder="코드 · 채널명 · 닉네임"
+          placeholder="기관 코드 · 기관 이름"
           aria-label="사회복지기관 코드 또는 이름 검색"
           autoFocus={autoFocus}
           maxLength={40}

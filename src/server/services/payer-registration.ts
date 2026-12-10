@@ -104,7 +104,7 @@ export async function startRegistration(input: {
   // 결제창에서 이탈해도 닉네임은 남으므로 다시 등록할 때 또 입력하지 않아도 된다.
   if (input.nickname !== undefined && input.nickname.trim().length > 0) {
     const checked = await validatePayerName(input.nickname);
-    if (!checked.ok) throw new Error(checked.message ?? '닉네임을 다시 입력해 주세요.');
+    if (!checked.ok) throw new Error(checked.message ?? '표시 이름을 다시 입력해 주세요.');
     await prisma.payerProfile.update({
       where: { id: payer.id },
       data: {

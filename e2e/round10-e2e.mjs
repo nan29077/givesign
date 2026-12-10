@@ -92,7 +92,7 @@ try {
     await p.locator('button:has-text("닉네임 저장")').click();
     await p.waitForTimeout(3000);
     const saved = await bodyText(p);
-    r.ok('닉네임이 저장된다', saved.includes('닉네임이 저장되었습니다'), saved.slice(-200));
+    r.ok('닉네임이 저장된다', saved.includes('표시 이름이 저장되었습니다'), saved.slice(-200));
     r.ok('저장한 닉네임이 유지된다', (await p.inputValue('input[name=nickname]')) === NICK);
     r.ok('미리보기가 새 닉네임으로 바뀐다', saved.includes(`${NICK}님이`), '미리보기 문구 불일치');
 
@@ -112,7 +112,7 @@ try {
     const ap = await anon.newPage();
     await gotoReady(ap, `${BASE}/c/${SEED.merchant1Code}`);
     const anonText = await bodyText(ap);
-    r.ok('비로그인 방문자에게는 닉네임 안내가 없다', !anonText.includes('닉네임 설정하기') && !anonText.includes('님으로 표시됩니다'));
+    r.ok('비로그인 방문자에게는 닉네임 안내가 없다', !anonText.includes('표시 이름 설정하기') && !anonText.includes('님으로 표시됩니다'));
     await anon.close();
 
     await ctx.close();

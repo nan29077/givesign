@@ -344,13 +344,13 @@ export default async function MerchantChargePage({ params, searchParams }: Param
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-700">
                 {viewerPayer.displayName
                   ? '후원하면 이 이름으로 후원 내역과 기관 화면에 표시됩니다.'
-                  : `닉네임을 정하지 않아 번호 끝 4자리(${displayPayerName(defaultPayerName(viewerPayer.phoneMasked))})로 표시됩니다. 닉네임을 정하면 기관이 누가 보냈는지 알아볼 수 있습니다.`}
+                  : `표시 이름을 정하지 않아 번호 끝 4자리(${displayPayerName(defaultPayerName(viewerPayer.phoneMasked))})로 표시됩니다. 닉네임을 정하면 기관이 누가 보냈는지 알아볼 수 있습니다.`}
               </p>
               <Link
                 href="/my/account#nickname"
                 className="mt-2 inline-flex items-center gap-1 text-[12.5px] font-bold text-brand-700 underline underline-offset-2"
               >
-                닉네임 {viewerPayer.displayName ? '변경하기' : '설정하기'}
+                표시 이름 {viewerPayer.displayName ? '변경하기' : '설정하기'}
               </Link>
             </div>
           </section>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requirePayerContext, NO_PAYER_TITLE, NO_PAYER_DESC } from '@/components/my/payer';
 import { prisma } from '@/server/db';
+import { notificationSettings } from '@/server/services/donor-preferences';
 import { Badge, Card, EmptyState } from '@/components/ui';
 import { DonorActionForm } from '@/components/my/donor-action-form';
 import { toggleNoticeOptOutAction } from '@/app/actions/volunteer';
@@ -13,10 +14,12 @@ export const dynamic = 'force-dynamic';
 export default async function MyAgreementsPage() {
   const { payerId } = await requirePayerContext('/my/agreements');
   if (!payerId) return <EmptyState title={NO_PAYER_TITLE} description={NO_PAYER_DESC} />;
-  const [docs, links] = await Promise.all([
+  // 수신 설정 목록은 알림 설정 화면과 같은 원천을 쓴다 — 결제 연결 행이 없는 기관(정기 약정·봉사 신청만)도 함께 보인다.
+  const [docs, settings] = await Promise.all([
     prisma.agreementDocument.findMany({ where: { payerId }, include: { merchant: { select: { displayName: true } } }, orderBy: { createdAt: 'desc' }, take: 50 }),
-    prisma.payerMerchantLink.findMany({ where: { payerId }, include: { merchant: { select: { id: true, displayName: true } } }, orderBy: { lastDonatedAt: 'desc' } }),
+    notificationSettings(payerId),
   ]);
+  const links = settings.merchants;
   return (
     <div className="space-y-4">
       <Card>
@@ -41,15 +44,15 @@ export default async function MyAgreementsPage() {
         <p className="mt-1 text-[13px] text-ink-500">매월 1일 지난달 후원 내역과 올해 누적을 카카오 알림톡(또는 문자)으로 알려 드립니다. 출금·영수증 안내는 설정과 관계없이 계속 보내 드립니다.</p>
         <ul className="mt-3 divide-y divide-ink-100">
           {links.map((l) => (
-            <li key={l.id} className="flex items-center justify-between gap-3 py-3">
-              <span className="text-[14px] font-semibold">{l.merchant.displayName} {l.noticeOptOutAt ? <Badge>받지 않음</Badge> : <Badge tone="success">받음</Badge>}</span>
-              <DonorActionForm action={toggleNoticeOptOutAction} submitLabel={l.noticeOptOutAt ? '다시 받기' : '그만 받기'} size="sm" variant="secondary">
-                <input type="hidden" name="merchantId" value={l.merchant.id} />
-                <input type="hidden" name="optOut" value={l.noticeOptOutAt ? '0' : '1'} />
+            <li key={l.merchantId} className="flex items-center justify-between gap-3 py-3">
+              <span className="text-[14px] font-semibold">{l.merchantName} {l.noticeOptOut ? <Badge>받지 않음</Badge> : <Badge tone="success">받음</Badge>}</span>
+              <DonorActionForm action={toggleNoticeOptOutAction} submitLabel={l.noticeOptOut ? '다시 받기' : '그만 받기'} size="sm" variant="secondary">
+                <input type="hidden" name="merchantId" value={l.merchantId} />
+                <input type="hidden" name="optOut" value={l.noticeOptOut ? '0' : '1'} />
               </DonorActionForm>
             </li>
           ))}
-          {links.length === 0 ? <li className="py-3 text-[13px] text-ink-400">후원한 기관이 아직 없습니다.</li> : null}
+          {links.length === 0 ? <li className="py-3 text-[13px] text-ink-400">이어진 기관이 아직 없습니다.</li> : null}
         </ul>
       </Card>
       <Card>
@@ -59,15 +62,15 @@ export default async function MyAgreementsPage() {
         </p>
         <ul className="mt-3 divide-y divide-ink-100">
           {links.map((l) => {
-            const agreed = Boolean(l.marketingConsentAt && !l.marketingConsentWithdrawnAt);
+            const agreed = l.marketingAgreed;
             return (
-              <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <li key={l.merchantId} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span className="text-[14px] font-semibold">
-                  {l.merchant.displayName} {agreed ? <Badge tone="success">동의</Badge> : <Badge>동의 안 함</Badge>}
-                  {agreed && l.marketingConsentAt ? <span className="ml-1 text-[11.5px] font-normal text-ink-400">{formatKst(l.marketingConsentAt, false)}부터</span> : null}
+                  {l.merchantName} {agreed ? <Badge tone="success">동의</Badge> : <Badge>동의 안 함</Badge>}
+                  {agreed && l.marketingSince ? <span className="ml-1 text-[11.5px] font-normal text-ink-400">{formatKst(l.marketingSince, false)}부터</span> : null}
                 </span>
                 <DonorActionForm action={toggleMarketingConsentAction} submitLabel={agreed ? '동의 철회' : '동의하기'} size="sm" variant="secondary">
-                  <input type="hidden" name="merchantId" value={l.merchant.id} />
+                  <input type="hidden" name="merchantId" value={l.merchantId} />
                   <input type="hidden" name="agree" value={agreed ? '0' : '1'} />
                 </DonorActionForm>
               </li>

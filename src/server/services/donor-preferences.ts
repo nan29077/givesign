@@ -1,3 +1,4 @@
+import { newId } from '@/lib/id';
 import { prisma } from '@/server/db';
 import { isMarketingConsented } from './marketing-consent';
 
@@ -43,10 +44,41 @@ export async function setPreferredChannel(payerId: string, value: string): Promi
   return { changed: r.count > 0, value };
 }
 
-/** 월간 안내 수신 거부/재개 — 이미 이어진 기관만(연결 행을 새로 만들지 않는다) */
+/**
+ * 결제 연결 행 없이 이어진 기관 — 정기 약정(진행·정지)이나 봉사 신청(접수·승인·완료)만 있는 기관.
+ *
+ * 연결 행(payer_merchant_link)은 결제 성공·계좌 등록 때만 생긴다. 그래서 봉사만 신청했거나 첫 출금 전인 후원자는
+ * 그 기관의 안내(봉사 감사·월간 안내 등)를 받으면서도 수신 설정을 둘 자리가 없었다(2026-12-10 점검).
+ * 수신 설정 화면은 이 기관들도 함께 보여 주고, 후원자가 설정을 바꿀 때 연결 행을 만든다.
+ */
+export async function relatedMerchantsWithoutLink(payerId: string, merchantId?: string): Promise<Array<{ merchantId: string; merchantName: string }>> {
+  const scope = { payerId, ...(merchantId ? { merchantId } : {}) };
+  const linked = await prisma.payerMerchantLink.findMany({ where: scope, select: { merchantId: true } });
+  const recurring = await prisma.recurringDonation.findMany({ where: { ...scope, status: { in: ['ACTIVE', 'PAUSED', 'SUSPENDED'] } }, select: { merchantId: true }, distinct: ['merchantId'] });
+  const volunteer = await prisma.volunteerApplication.findMany({ where: { ...scope, status: { in: ['RECEIVED', 'APPROVED', 'COMPLETED'] } }, select: { merchantId: true }, distinct: ['merchantId'] });
+  const have = new Set(linked.map((l) => l.merchantId));
+  const ids = [...new Set([...recurring, ...volunteer].map((r) => r.merchantId))].filter((id) => !have.has(id));
+  if (ids.length === 0) return [];
+  const merchants = await prisma.merchantProfile.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true }, orderBy: { displayName: 'asc' } });
+  return merchants.map((m) => ({ merchantId: m.id, merchantName: m.displayName }));
+}
+
+/**
+ * 월간 안내 수신 거부/재개. 결제 연결 행이 있으면 그 행에, 없으면 이 기관과 이어진 후원자(정기 약정·봉사 신청)일 때만
+ * 연결 행을 만들어 적는다. 아무 관계가 없는 기관에는 행을 만들지 않는다(false).
+ */
 export async function setNoticeOptOut(payerId: string, merchantId: string, optOut: boolean): Promise<boolean> {
-  const r = await prisma.payerMerchantLink.updateMany({ where: { payerId, merchantId }, data: { noticeOptOutAt: optOut ? new Date() : null } });
-  return r.count > 0;
+  const at = optOut ? new Date() : null;
+  const r = await prisma.payerMerchantLink.updateMany({ where: { payerId, merchantId }, data: { noticeOptOutAt: at } });
+  if (r.count > 0) return true;
+  const related = await relatedMerchantsWithoutLink(payerId, merchantId);
+  if (related.length === 0) return false;
+  await prisma.payerMerchantLink.upsert({
+    where: { payerId_merchantId: { payerId, merchantId } },
+    create: { id: newId(), payerId, merchantId, noticeOptOutAt: at },
+    update: { noticeOptOutAt: at },
+  });
+  return true;
 }
 
 export interface MerchantNoticeSetting {
@@ -59,7 +91,7 @@ export interface MerchantNoticeSetting {
 
 /** 알림 설정 화면 데이터. merchantId 를 주면 그 기관만(기관 후원 회원 화면). */
 export async function notificationSettings(payerId: string, merchantId?: string): Promise<{ channel: PreferredChannel; merchants: MerchantNoticeSetting[] }> {
-  const [channel, links] = await Promise.all([
+  const [channel, links, unlinked] = await Promise.all([
     getPreferredChannel(payerId),
     prisma.payerMerchantLink.findMany({
       where: { payerId, ...(merchantId ? { merchantId } : {}) },
@@ -67,18 +99,23 @@ export async function notificationSettings(payerId: string, merchantId?: string)
       orderBy: { lastDonatedAt: 'desc' },
       take: 100,
     }),
+    relatedMerchantsWithoutLink(payerId, merchantId),
   ]);
   return {
     channel,
-    merchants: links.map((l) => {
-      const agreed = isMarketingConsented(l);
-      return {
-        merchantId: l.merchantId,
-        merchantName: l.merchant.displayName,
-        noticeOptOut: Boolean(l.noticeOptOutAt),
-        marketingAgreed: agreed,
-        marketingSince: agreed ? l.marketingConsentAt : null,
-      };
-    }),
+    merchants: [
+      ...links.map((l) => {
+        const agreed = isMarketingConsented(l);
+        return {
+          merchantId: l.merchantId,
+          merchantName: l.merchant.displayName,
+          noticeOptOut: Boolean(l.noticeOptOutAt),
+          marketingAgreed: agreed,
+          marketingSince: agreed ? l.marketingConsentAt : null,
+        };
+      }),
+      // 정기 약정·봉사 신청만 한 기관: 아직 아무 설정도 없다(받음·동의 안 함). 바꾸면 그때 연결 행이 생긴다.
+      ...unlinked.map((m) => ({ merchantId: m.merchantId, merchantName: m.merchantName, noticeOptOut: false, marketingAgreed: false, marketingSince: null })),
+    ],
   };
 }

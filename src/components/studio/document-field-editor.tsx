@@ -132,9 +132,11 @@ export function DocumentFieldEditor({
                 value={f.label}
                 onChange={(e) => patch(i, (prev) => ({ ...prev, label: e.target.value.slice(0, 60) }))}
                 placeholder="항목 이름 (예: 성명)"
+                aria-label={`${i + 1}번째 항목 이름`}
                 className="h-10 min-w-0 flex-1 rounded-xl border border-ink-200 px-3 text-[13.5px] font-semibold outline-none focus:border-brand-400"
               />
               <select
+                aria-label={`${f.label || `${i + 1}번째 항목`} 입력 형식`}
                 value={f.type}
                 onChange={(e) => patch(i, (prev) => ({ ...prev, type: e.target.value }))}
                 className="h-10 rounded-xl border border-ink-200 bg-white px-2.5 text-[12.5px] font-semibold outline-none focus:border-brand-400"
@@ -193,6 +195,7 @@ export function DocumentFieldEditor({
               value={f.hint}
               onChange={(e) => patch(i, (prev) => ({ ...prev, hint: e.target.value.slice(0, 80) }))}
               placeholder="입력 도움말 (선택) — 예: 주민등록상 성명"
+              aria-label={`${f.label || `${i + 1}번째 항목`} 입력 도움말`}
               className="mt-1.5 h-9 w-full rounded-xl border border-ink-200 px-3 text-[12.5px] outline-none focus:border-brand-400"
             />
 

@@ -35,7 +35,7 @@ export async function validatePayerName(raw: string): Promise<PayerNameCheck> {
   for (const word of words) {
     if (!word.trim()) continue;
     if (containsBannedWord(basic.value, word)) {
-      return { ok: false, value: basic.value, message: '닉네임에 사용할 수 없는 단어가 포함되어 있습니다.' };
+      return { ok: false, value: basic.value, message: '표시 이름에 사용할 수 없는 단어가 포함되어 있습니다.' };
     }
   }
   return basic;

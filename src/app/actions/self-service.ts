@@ -18,7 +18,7 @@ import {
 } from '@/server/services/donor-self-service';
 import { StepUpError, StepUpRequiredError, assertStepUp, confirmStepUp, requestStepUp } from '@/server/services/self-service-stepup';
 import type { RecurringAfter } from '@/server/services/recurring-change-text';
-import { setNoticeOptOut, setPreferredChannel } from '@/server/services/donor-preferences';
+import { setNoticeOptOut, setPreferredChannel, relatedMerchantsWithoutLink } from '@/server/services/donor-preferences';
 import { setDonorMemberMarketing, setMarketingConsent } from '@/server/services/marketing-consent';
 import { rotateReceiptToken, upsertReceiptProfile } from '@/server/services/receipts';
 import { prisma } from '@/server/db';
@@ -205,7 +205,7 @@ export async function noticeOptOutAction(_prev: SelfServiceState, f: FormData): 
   if (!merchantAllowed(r.scope, merchantId)) return { ok: false, message: '이 화면에서 바꿀 수 없는 기관입니다.' };
   const optOut = text(f, 'optOut') === '1';
   const ok = await setNoticeOptOut(r.scope.payerId, merchantId, optOut);
-  if (!ok) return { ok: false, message: '후원한 기관이 아닙니다.' };
+  if (!ok) return { ok: false, message: '후원하거나 봉사를 신청한 기관이 아닙니다.' };
   refresh(r.paths);
   return { ok: true, message: optOut ? '이 기관의 월간 후원 안내를 받지 않습니다.' : '월간 후원 안내를 다시 받습니다.' };
 }
@@ -222,7 +222,7 @@ export async function marketingConsentAction(_prev: SelfServiceState, f: FormDat
     } else {
       const merchantId = text(f, 'merchantId');
       const link = await prisma.payerMerchantLink.findUnique({ where: { payerId_merchantId: { payerId: r.scope.payerId, merchantId } }, select: { id: true } });
-      if (!link) return { ok: false, message: '후원·봉사로 이어진 기관이 아닙니다.' };
+      if (!link && (await relatedMerchantsWithoutLink(r.scope.payerId, merchantId)).length === 0) return { ok: false, message: '후원·봉사로 이어진 기관이 아닙니다.' };
       await setMarketingConsent({ payerId: r.scope.payerId, merchantId, agree, source: 'MY', ip: m.ip ?? null, userAgent: m.userAgent ?? null });
     }
   } catch (e) {

@@ -8,6 +8,7 @@ import { clientIpFrom } from '@/server/rate-limit';
 import { logger } from '@/lib/logger';
 import { findDonationOrg, getDonorMember } from '@/server/services/donor-members';
 import { setDonorMemberMarketing, setMarketingConsent } from '@/server/services/marketing-consent';
+import { relatedMerchantsWithoutLink } from '@/server/services/donor-preferences';
 import type { DonorActionState } from '@/app/actions/donor';
 
 /**
@@ -34,8 +35,9 @@ export async function toggleMarketingConsentAction(_prev: DonorActionState, f: F
   const merchantId = text(f, 'merchantId');
   const agree = text(f, 'agree') === '1';
   // 이 후원자와 이미 이어진 기관만 바꾼다(아무 기관 id 로 연결 행을 만들지 않게).
+  // 결제 연결 행이 없어도 정기 약정·봉사 신청으로 이어진 기관이면 된다(setMarketingConsent 가 연결 행을 만든다).
   const link = await prisma.payerMerchantLink.findUnique({ where: { payerId_merchantId: { payerId: payer.id, merchantId } }, select: { id: true } });
-  if (!link) return { ok: false, message: '후원·봉사로 이어진 기관이 아닙니다.' };
+  if (!link && (await relatedMerchantsWithoutLink(payer.id, merchantId)).length === 0) return { ok: false, message: '후원·봉사로 이어진 기관이 아닙니다.' };
   try {
     await setMarketingConsent({ payerId: payer.id, merchantId, agree, source: 'MY', ...(await meta()) });
   } catch (e) {

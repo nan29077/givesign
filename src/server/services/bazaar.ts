@@ -922,11 +922,16 @@ async function nextReceiptSeq(tx: Tx, merchantId: string, taxYear: number) {
 }
 
 async function issueInKindReceiptTx(tx: Tx, donationId: string, issuedBy: string) {
-  const d = await tx.inKindDonation.findUnique({
-    where: { id: donationId },
-    include: { items: { orderBy: { seq: 'asc' }, include: { product: { select: { returnedQty: true } } } }, donor: true, merchant: true, inbound: true },
-  });
-  if (!d || !d.merchant) throw new BazaarError('기부 건을 찾을 수 없습니다.');
+  // 관계를 include 로 한꺼번에 읽지 않는다 — Prisma 가 형제 관계를 같은 트랜잭션 연결에 동시에 보내 pg 의
+  // "이미 실행 중인 연결에 쿼리" 폐기 예정 경고가 난다(관계 3개 이상일 때). 차례로 읽는다.
+  const base = await tx.inKindDonation.findUnique({ where: { id: donationId } });
+  if (!base || !base.merchantId) throw new BazaarError('기부 건을 찾을 수 없습니다.');
+  const itemRows = await tx.inKindItem.findMany({ where: { donationId }, orderBy: { seq: 'asc' }, include: { product: { select: { returnedQty: true } } } });
+  const donorRow = await tx.inKindDonor.findUnique({ where: { id: base.donorId } });
+  const merchant = await tx.merchantProfile.findUnique({ where: { id: base.merchantId } });
+  const inbound = await tx.inKindInbound.findUnique({ where: { donationId } });
+  if (!donorRow || !merchant) throw new BazaarError('기부 건을 찾을 수 없습니다.');
+  const d = { ...base, items: itemRows, donor: donorRow, merchant, inbound };
   const readiness = issuerReadiness(d.merchant);
   if (!readiness.ok) throw new BazaarError(`기관 정보가 부족해 영수증을 발급할 수 없습니다: ${readiness.missing.join(', ')}`);
   const donor = d.donor;

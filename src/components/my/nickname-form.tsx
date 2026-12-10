@@ -36,7 +36,7 @@ export function NicknameForm({
     <Card>
       <form action={action} className="space-y-3">
         <Field
-          label="닉네임"
+          label="표시 이름"
           hint={`${PAYER_NAME_MAX}자 이내. 비워두면 번호 끝 4자리(${displayPayerName(defaultName)})로 표시됩니다.`}
         >
           <Input
@@ -44,7 +44,7 @@ export function NicknameForm({
             value={value}
             onChange={(e) => setValue(e.target.value)}
             maxLength={PAYER_NAME_MAX + 4}
-            placeholder="예: 밤톨이"
+            placeholder="예: 김나눔"
             aria-invalid={Boolean(error)}
           />
         </Field>
@@ -57,18 +57,18 @@ export function NicknameForm({
             후원 내역에 이렇게 표시됩니다
           </p>
           <p className="mt-1 text-[14px] font-bold text-ink-900">
-            {preview}님이 3,000원을 결제하셨습니다
+            {preview}님이 3,000원을 후원하셨습니다
           </p>
           {usingDefault ? (
             <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-500">
-              지금은 휴대폰 번호 끝 4자리로 표시되고 있습니다. 닉네임을 정하면 사회복지기관이 누가
+              지금은 휴대폰 번호 끝 4자리로 표시되고 있습니다. 표시 이름을 정하면 사회복지기관이 누가
               보냈는지 알아볼 수 있습니다.
             </p>
           ) : null}
         </div>
 
         <Button type="submit" size="sm" variant="secondary" disabled={pending || Boolean(error)}>
-          {pending ? '저장 중' : '닉네임 저장'}
+          {pending ? '저장 중' : '표시 이름 저장'}
         </Button>
 
         {state.message ? (
@@ -78,7 +78,7 @@ export function NicknameForm({
         ) : null}
 
         <p className="text-[11.5px] leading-relaxed text-ink-400">
-          이미 접수된 결제는 그때 표시된 이름이 그대로 남습니다. 바꾼 닉네임은 다음 결제부터 적용됩니다.
+          이미 접수된 후원은 그때 표시된 이름이 그대로 남습니다. 바꾼 이름은 다음 후원부터 적용됩니다.
         </p>
       </form>
     </Card>

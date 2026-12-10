@@ -28,7 +28,7 @@ export default async function MyAccountPage() {
       <div className="space-y-5" id="phone-link">
         <Notice tone="brand" title="휴대폰 번호를 연결해 주세요">
           문자후원 내역은 휴대전화 번호를 기준으로 기록됩니다. 아래에서 본인 번호를 인증하면 해당 번호의
-          결제·후원 내역이 이 계정에 연결됩니다.
+          후원 내역이 이 계정에 연결됩니다.
         </Notice>
         <PhoneLinkForm linkedPhoneMasked={null} />
       </div>
@@ -100,8 +100,8 @@ export default async function MyAccountPage() {
                 <CardTitle>{active.method === 'CARD' ? '등록된 결제 카드' : '등록된 출금 계좌'}</CardTitle>
                 <p className="mt-1 text-[13px] text-ink-500">
                   {active.method === 'CARD'
-                    ? '문자후원 시 이 카드로 결제 금액이 결제됩니다.'
-                    : '문자후원 시 이 계좌에서 결제 금액이 출금됩니다.'}
+                    ? '문자후원 시 이 카드로 후원 금액이 결제됩니다.'
+                    : '문자후원 시 이 계좌에서 후원 금액이 출금됩니다.'}
                 </p>
               </div>
             </div>
@@ -136,7 +136,7 @@ export default async function MyAccountPage() {
             <div>
               <CardTitle>등록된 계좌가 없습니다</CardTitle>
               <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
-                자동출금 동의가 해지되었거나 아직 계좌를 등록하지 않았습니다. 처음 등록이라면 사회복지기관의 결제 수신번호로
+                자동출금 동의가 해지되었거나 아직 계좌를 등록하지 않았습니다. 처음 등록이라면 사회복지기관의 문자후원 번호로
                 문자를 보내면 등록 안내 문자가 발송되고, 해지한 뒤 다시 등록하려면 사회복지기관 후원 페이지에서 휴대폰 번호
                 인증을 거쳐야 합니다.
               </p>
@@ -154,8 +154,8 @@ export default async function MyAccountPage() {
           <Card>
             <Notice tone="warning" title="해지 전에 확인해 주세요">
               <ul className="list-disc space-y-1 pl-4">
-                <li>이미 결제가 완료된 결제는 해지와 무관하게 유지됩니다.</li>
-                <li>결제 확인을 기다리는 요청이 있다면 해지 후 결제되지 않습니다.</li>
+                <li>이미 완료된 후원은 해지와 무관하게 유지됩니다.</li>
+                <li>확인을 기다리는 후원 요청이 있다면 해지 후 진행되지 않습니다.</li>
                 <li>다시 이용하려면 사회복지기관 후원 페이지에서 휴대폰 번호 인증을 거쳐 계좌를 새로 등록해야 합니다. (해지 후에는 문자만으로 등록 링크가 재발송되지 않습니다)</li>
               </ul>
             </Notice>
@@ -175,8 +175,8 @@ export default async function MyAccountPage() {
               <div>
                 <p className="text-[13.5px] font-bold text-ink-900">계좌를 다시 등록하려면</p>
                 <p className="mt-1 text-[12.5px] leading-relaxed text-ink-500">
-                  <strong className="font-bold">처음 등록</strong>이라면 사회복지기관의 결제 수신번호로 문자를 보내면 계좌 등록용
-                  1회용 보안 링크가 문자로 발송됩니다(이때 보낸 문자는 결제로 접수되지 않습니다).
+                  <strong className="font-bold">처음 등록</strong>이라면 사회복지기관의 문자후원 번호로 문자를 보내면 계좌 등록용
+                  1회용 보안 링크가 문자로 발송됩니다(이때 보낸 문자는 후원으로 접수되지 않습니다).
                   <br />
                   <strong className="font-bold">해지한 뒤 다시 등록</strong>하려면 사회복지기관 후원 페이지에서 휴대폰 번호 인증을
                   거쳐 주세요. 안전을 위해 해지 이후에는 문자만으로 등록 링크를 다시 보내지 않습니다.
@@ -217,13 +217,13 @@ export default async function MyAccountPage() {
       ) : null}
 
       <section>
-        <SectionTitle title="설정" description="결제 한도와 차단, 동의 이력을 관리합니다." />
+        <SectionTitle title="설정" description="후원 한도와 차단, 동의 이력을 관리합니다." />
         <Card padded={false}>
           <ul>
             {[
               { href: '/my/notifications', label: '알림 설정', desc: '안내 받는 방법·월간 안내·소식 수신 동의', icon: BellRing },
-              { href: '/my/limits', label: '결제 한도', desc: '일일·월간 한도를 더 낮게 설정', icon: SlidersHorizontal },
-              { href: '/my/blocks', label: '결제 차단', desc: '특정 사회복지기관 결제 차단', icon: Ban },
+              { href: '/my/limits', label: '후원 한도', desc: '일일·월간 한도를 더 낮게 설정', icon: SlidersHorizontal },
+              { href: '/my/blocks', label: '후원 차단', desc: '특정 사회복지기관 후원 차단', icon: Ban },
               { href: '/my/consents', label: '동의 이력', desc: '약관 동의 기록과 마케팅 수신', icon: FileText },
             ].map((m) => {
               const Icon = m.icon;

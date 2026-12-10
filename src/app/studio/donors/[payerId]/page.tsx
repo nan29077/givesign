@@ -12,6 +12,7 @@ import { displayPayerName } from '@/lib/payer-name';
 import { MT_TEMPLATE_META, type MtTemplateCode } from '@/server/services/mt-templates';
 import { nextActionForPayer } from '@/server/services/next-action';
 import { OUTBOUND_BUNDLE_TEMPLATE } from '@/server/services/outbound/classify';
+import { donorRelation } from '@/server/services/supporters';
 import { VOLUNTEER_STATUS_LABEL } from '@/server/services/volunteers';
 
 export const dynamic = 'force-dynamic';
@@ -38,7 +39,8 @@ function templateLabel(code: string | null) {
 export default async function StudioDonorDetailPage({ params }: { params: Promise<{ payerId: string }> }) {
   const { merchantId } = await requireMerchant();
   const { payerId } = await params;
-  const link = await prisma.payerMerchantLink.findUnique({ where: { payerId_merchantId: { payerId, merchantId } }, select: { noticeOptOutAt: true, createdAt: true } });
+  // 명단에 보이는 사람은 모두 열린다 — 정기 약정·봉사 신청·계좌이체만 있는 후원자는 결제 연결 행이 없다(donorRelation).
+  const link = await donorRelation(merchantId, payerId);
   if (!link) notFound();
   const payer = await prisma.payerProfile.findUnique({ where: { id: payerId }, select: { displayName: true, phoneMasked: true, phoneHash: true, onboardingStatus: true, mergedIntoId: true } });
   if (!payer) notFound();
@@ -62,7 +64,7 @@ export default async function StudioDonorDetailPage({ params }: { params: Promis
     <>
       <PageHeader
         title={name}
-        description={`${payer.phoneMasked} · 이 기관과 이어진 날 ${formatKst(link.createdAt, false).slice(0, 10)}`}
+        description={`${payer.phoneMasked} · 이 기관과 이어진 날 ${formatKst(link.since, false).slice(0, 10)}`}
         action={<Link href="/studio/donors" className="text-[13px] font-bold text-brand-700">후원자 목록</Link>}
       />
       <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">

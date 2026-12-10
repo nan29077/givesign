@@ -96,17 +96,17 @@ export function ConfirmPanel({
         </div>
         <div className="mt-3">
           <DataRow label="사회복지기관" value={merchantName} />
-          <DataRow label="결제 금액" value={amountText} />
+          <DataRow label="후원 금액" value={amountText} />
           {result.transactionNo ? <DataRow label="거래번호" value={result.transactionNo} /> : null}
         </div>
         <div className="mt-3">
           <Notice tone="brand" title="후원 반영 안내">
-            결제가 완료된 건만 사회복지기관에 후원으로 반영됩니다. 사회복지기관 연동이
+            출금이 완료된 건만 사회복지기관에 후원으로 반영됩니다. 사회복지기관 연동이
             지연되는 경우 반영이 늦어질 수 있습니다.
           </Notice>
         </div>
         <p className="mt-3 text-[12px] leading-relaxed text-ink-400">
-          결제 결과는 문자로도 안내됩니다. 결제 취소·환불 문의는 고객센터로 접수해 주세요.
+          후원 결과는 문자로도 안내됩니다. 취소·환불 문의는 고객센터로 접수해 주세요.
         </p>
       </Card>
     );
@@ -121,8 +121,8 @@ export function ConfirmPanel({
         </div>
         <p className="mt-2 text-[13.5px] leading-relaxed text-ink-700">{result.message}</p>
         <div className="mt-3">
-          <Notice tone="warning" title="결제되지 않았습니다">
-            이 요청으로는 계좌에서 출금이 발생하지 않았으며, 후원도 반영되지 않습니다. 다시 결제하시려면
+          <Notice tone="warning" title="후원되지 않았습니다">
+            이 요청으로는 계좌에서 출금이 발생하지 않았으며, 후원도 반영되지 않습니다. 다시 후원하시려면
             사회복지기관 번호로 문자를 새로 보내주세요.
           </Notice>
         </div>
@@ -183,12 +183,12 @@ export function ConfirmPanel({
 
       {expired ? (
         <Notice tone="warning" title="확인 시간이 지났습니다">
-          확인 시간이 지나 결제가 자동 취소되었습니다. 결제는 진행되지 않았습니다. 다시 결제하시려면 사회복지기관
+          확인 시간이 지나 자동 취소되었습니다. 출금은 진행되지 않았습니다. 다시 후원하시려면 사회복지기관
           번호로 문자를 새로 보내주세요.
         </Notice>
       ) : (
         <Notice tone="brand" title="확인 시 즉시 출금됩니다">
-          아래 버튼을 누르면 등록한 계좌에서 결제 금액이 출금됩니다. 확인하지 않으면 결제는 진행되지 않습니다.
+          아래 버튼을 누르면 등록한 계좌에서 후원 금액이 출금됩니다. 확인하지 않으면 출금은 진행되지 않습니다.
         </Notice>
       )}
 

@@ -13,6 +13,7 @@ import { formatKst } from '@/lib/datetime';
 import type { Prisma } from '@/generated/prisma/client';
 import type { UserRole, UserStatus } from '@/generated/prisma/enums';
 import { ProfileAvatar } from '@/components/profile/generated-avatar';
+import { adminPermissionLabel } from '@/lib/labels';
 
 export const dynamic = 'force-dynamic';
 
@@ -195,7 +196,7 @@ export default async function AdminUsersPage({
                     <Td>
                       <Badge tone={u.role === 'ADMIN' ? 'brand' : 'neutral'}>{roleLabel[u.role]}</Badge>
                       {u.adminProfile ? (
-                        <span className="mt-0.5 block text-[11px] text-ink-400">{u.adminProfile.permission}</span>
+                        <span className="mt-0.5 block text-[11px] text-ink-400">{adminPermissionLabel[u.adminProfile.permission] ?? u.adminProfile.permission}</span>
                       ) : null}
                     </Td>
                     <Td>{u.phoneMasked ?? '-'}</Td>

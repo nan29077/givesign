@@ -20,6 +20,7 @@ import {
 } from '@/lib/labels';
 import { digitalTypeLabel, fulfillmentLabel, productKindLabel } from '@/server/services/products';
 import { PAID_STATUSES } from '@/components/studio/shared';
+import { MT_TEMPLATE_META, type MtTemplateCode } from '@/server/services/mt-templates';
 
 export const dynamic = 'force-dynamic';
 
@@ -405,7 +406,7 @@ export default async function StudioChargeDetailPage({ params }: { params: Promi
                         <Badge tone={tone.tone}>{tone.text}</Badge>
                       </Td>
                       <Td className="whitespace-nowrap">{m.phoneMasked}</Td>
-                      <Td>{m.templateCode ?? '-'}</Td>
+                      <Td>{m.templateCode ? (MT_TEMPLATE_META[m.templateCode as MtTemplateCode]?.label ?? m.templateCode) : '-'}</Td>
                       <Td className="max-w-[320px]">
                         <span className="line-clamp-2">{m.bodyMasked}</span>
                       </Td>

@@ -597,3 +597,32 @@ export async function sendPledgeReminders(merchantId: string, now = new Date()) 
   }
   return out;
 }
+
+/**
+ * 이 기관과 이어진 후원자인지 — 후원자 상세(/studio/donors/[id])를 여는 기준.
+ *
+ * 구성원 명단이 줄을 만드는 기준과 같아야 한다(명단의 링크를 누르면 열려야 한다). 결제 연결(payer_merchant_link)은
+ * 결제 성공·계좌 등록 때만 생기므로, 정기 약정만 한 사람·봉사만 신청한 사람·계좌이체로만 후원한 사람·기관 명단에서
+ * 이어진 사람은 연결 행이 없다. 그래서 그 기록들도 함께 본다. 관리자가 병합한 후원자는 원본 쪽 기록도 관계로 친다.
+ * 아무 관계가 없으면 null(다른 기관 후원자를 주소로 열 수 없다).
+ */
+export async function donorRelation(merchantId: string, payerId: string): Promise<{ since: Date; noticeOptOutAt: Date | null } | null> {
+  const sources = await prisma.payerProfile.findMany({ where: { mergedIntoId: payerId }, select: { id: true } });
+  const ids = [payerId, ...sources.map((s) => s.id)];
+  const by = { merchantId, payerId: { in: ids } };
+  const first = { orderBy: { createdAt: 'asc' as const }, select: { createdAt: true } };
+  const [own, link, charge, recurring, app, act, offline, pledge, contact] = await Promise.all([
+    prisma.payerMerchantLink.findUnique({ where: { payerId_merchantId: { payerId, merchantId } }, select: { noticeOptOutAt: true } }),
+    prisma.payerMerchantLink.findFirst({ where: by, ...first }),
+    prisma.charge.findFirst({ where: { ...by, isTest: false }, ...first }),
+    prisma.recurringDonation.findFirst({ where: by, ...first }),
+    prisma.volunteerApplication.findFirst({ where: by, ...first }),
+    prisma.volunteerActivity.findFirst({ where: by, ...first }),
+    prisma.offlineDonation.findFirst({ where: { ...by, status: 'CONFIRMED' }, ...first }),
+    prisma.offlinePledge.findFirst({ where: by, ...first }),
+    prisma.supporterContact.findFirst({ where: { ...by, archivedAt: null }, ...first }),
+  ]);
+  const dates = [link, charge, recurring, app, act, offline, pledge, contact].filter((r): r is { createdAt: Date } => r !== null).map((r) => r.createdAt);
+  if (dates.length === 0) return null;
+  return { since: new Date(Math.min(...dates.map((d) => d.getTime()))), noticeOptOutAt: own?.noticeOptOutAt ?? null };
+}

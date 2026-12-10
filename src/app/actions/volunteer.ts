@@ -13,6 +13,7 @@ import { completeESign } from '@/server/services/agreements';
 import { mockESignPageAllowed } from '@/server/adapters/esign';
 import type { DonorActionState } from '@/app/actions/donor';
 import { marketingChecked, recordMarketingConsentIfChecked } from '@/server/services/marketing-consent';
+import { setNoticeOptOut } from '@/server/services/donor-preferences';
 
 /**
  * 후원자(마이페이지) — 자원봉사 신청 · 철회 · 월간 안내 수신 설정.
@@ -90,8 +91,8 @@ export async function toggleNoticeOptOutAction(_prev: DonorActionState, f: FormD
   if (!ctx) return { ok: false, message: NO_PAYER };
   const merchantId = text(f, 'merchantId');
   const optOut = text(f, 'optOut') === '1';
-  const r = await prisma.payerMerchantLink.updateMany({ where: { payerId: ctx.payerId, merchantId }, data: { noticeOptOutAt: optOut ? new Date() : null } });
-  if (r.count === 0) return { ok: false, message: '후원한 기관이 아닙니다.' };
+  // 결제 연결 행이 없어도 정기 약정·봉사 신청으로 이어진 기관이면 설정할 수 있다(setNoticeOptOut).
+  if (!(await setNoticeOptOut(ctx.payerId, merchantId, optOut))) return { ok: false, message: '후원하거나 봉사를 신청한 기관이 아닙니다.' };
   revalidatePath('/my/agreements');
   return { ok: true, message: optOut ? '이 기관의 월간 안내를 받지 않습니다.' : '월간 안내를 다시 받습니다.' };
 }

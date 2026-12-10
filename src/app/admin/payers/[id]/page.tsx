@@ -19,6 +19,7 @@ import {
   paymentTxStatusLabel,
   riskLevelLabel,
   riskTypeLabel,
+  consentTypeLabel,
 } from '@/lib/labels';
 import { resolvePolicy } from '@/server/services/limits';
 import { searchMergeCandidates } from '@/server/services/payer-merge';
@@ -427,7 +428,7 @@ export default async function AdminPayerDetailPage({ params, searchParams }: { p
                   {consents.map((c) => (
                     <tr key={c.id}>
                       <Td className="whitespace-nowrap">{formatKst(c.createdAt, false)}</Td>
-                      <Td>{c.type}</Td>
+                      <Td>{consentTypeLabel[c.type] ?? c.type}</Td>
                       <Td>
                         {c.terms.version}
                         <span className="block text-[11px] text-ink-400">{c.terms.title}</span>

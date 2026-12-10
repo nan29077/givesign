@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
+import { useRedirectingAction } from '@/components/ui/use-redirecting-action';
 import { Button, Notice, cx } from '@/components/ui';
 import type { DonorActionState } from '@/app/actions/donor';
 
@@ -33,13 +33,8 @@ export function DonorActionForm({
   className?: string;
   hideFormAfterSuccess?: boolean;
 }) {
-  const [state, formAction, pending] = React.useActionState(action, initial);
-  const router = useRouter();
-  React.useEffect(() => {
-    if (!state.ok || !state.redirectTo) return;
-    const t = setTimeout(() => router.push(state.redirectTo!), 600);
-    return () => clearTimeout(t);
-  }, [state, router]);
+  // 이동은 응답을 받은 자리에서 예약한다(폼이 다시 그려져 사라져도 이동한다 — useRedirectingAction).
+  const [state, formAction, pending] = React.useActionState(useRedirectingAction(action, 600), initial);
 
   if (state.ok && hideFormAfterSuccess) {
     return <Notice tone="success">{state.message}</Notice>;

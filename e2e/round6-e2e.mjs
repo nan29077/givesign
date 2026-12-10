@@ -77,7 +77,7 @@ try {
   await pc.waitForTimeout(300);
   const composeText = await bodyText(pc);
   {
-    const miss = missingOf(composeText, ['1. 금액·메시지', '2. 번호 입력', '3. PIN 입력', '4. 결제 완료']);
+    const miss = missingOf(composeText, ['1. 금액·메시지', '2. 번호 입력', '3. PIN 입력', '4. 후원 완료']);
     r.ok('PC: 4단계 진행 표시가 나온다', miss.length === 0, miss.join(','));
   }
   r.ok('PC: 후원 금액 단계', composeText.includes('후원 금액'));

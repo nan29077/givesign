@@ -1,8 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
 import { Button, Notice, cx } from '@/components/ui';
+import { useRedirectingAction } from '@/components/ui/use-redirecting-action';
 import { SecretBox } from '@/components/studio/copy';
 import { ConfirmDialog, useConfirmSubmit } from '@/components/studio/confirm-dialog';
 import type { StudioActionState } from '@/app/actions/studio';
@@ -23,16 +23,9 @@ const initial: StudioActionState = { ok: false };
  * 액션이 redirectTo 를 돌려주면 그 화면으로 이동한다.
  *
  * 서버 액션 안에서 redirect() 를 부르면 결과 문구를 보여줄 새가 없이 화면이 바뀐다.
- * 그래서 문구를 먼저 렌더한 다음, 짧은 텀을 두고 이동한다.
+ * 그래서 문구를 먼저 렌더한 다음, 짧은 텀을 두고 이동한다(useRedirectingAction — 폼이 사라져도 이동한다).
  */
-function useActionRedirect(state: StudioActionState) {
-  const router = useRouter();
-  React.useEffect(() => {
-    if (!state.ok || !state.redirectTo) return;
-    const t = setTimeout(() => router.push(state.redirectTo!), 700);
-    return () => clearTimeout(t);
-  }, [state, router]);
-}
+const REDIRECT_DELAY_MS = 700;
 
 export function ActionForm({
   action,
@@ -66,10 +59,9 @@ export function ActionForm({
   doneTitle?: string;
   className?: string;
 }) {
-  const [state, formAction, pending] = React.useActionState(action, initial);
+  const [state, formAction, pending] = React.useActionState(useRedirectingAction(action, REDIRECT_DELAY_MS), initial);
   const formRef = React.useRef<HTMLFormElement>(null);
   const confirm = useConfirmSubmit(formRef, state, pending);
-  useActionRedirect(state);
 
   return (
     <form
@@ -133,10 +125,9 @@ export function InlineActionForm({
   disabled?: boolean;
   disabledReason?: string;
 }) {
-  const [state, formAction, pending] = React.useActionState(action, initial);
+  const [state, formAction, pending] = React.useActionState(useRedirectingAction(action, REDIRECT_DELAY_MS), initial);
   const formRef = React.useRef<HTMLFormElement>(null);
   const confirm = useConfirmSubmit(formRef, state, pending);
-  useActionRedirect(state);
 
   if (disabled) {
     return <span className="text-[12px] text-ink-300">{disabledReason ?? '처리 불가'}</span>;

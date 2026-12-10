@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
+import { useRedirectingAction } from '@/components/ui/use-redirecting-action';
 import { CalendarDays, CheckCircle2, CircleAlert, FileText, KeyRound, MessageSquareHeart, QrCode, LayoutTemplate } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, Field, Input, Notice, Select, Textarea } from '@/components/ui';
 import { ImageUploadField } from '@/components/studio/image-upload-field';
@@ -22,18 +22,12 @@ export function CampaignWizard({ setupKey, today, defaultEnd, ai, policies }: {
   ai: { available: boolean; message: string };
   policies: Array<{ value: string; label: string; description: string }>;
 }) {
-  const [state, action, pending] = React.useActionState(campaignWizardAction, initial);
+  const [state, action, pending] = React.useActionState(useRedirectingAction(campaignWizardAction, 900), initial);
   const [intent, setIntent] = React.useState<'preview' | 'commit'>('preview');
   const [content, setContent] = React.useState(true);
   const [thanks, setThanks] = React.useState(false);
   const [report, setReport] = React.useState(true);
   const [policy, setPolicy] = React.useState(policies[0]?.value ?? 'GENERAL');
-  const router = useRouter();
-  React.useEffect(() => {
-    if (!state.ok || !state.redirectTo) return;
-    const t = setTimeout(() => router.push(state.redirectTo!), 900);
-    return () => clearTimeout(t);
-  }, [state, router]);
   const p = state.preview;
 
   return (

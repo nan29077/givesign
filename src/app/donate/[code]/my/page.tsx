@@ -40,7 +40,7 @@ export default async function DonorMyPage({ params, searchParams }: { params: Pr
         <section className="flex items-center gap-4 rounded-[28px] bg-white p-5 shadow-[0_12px_24px_-8px_rgba(0,0,0,0.08)]">
           <GeneratedAvatar seed={me.id} avatarIndex={me.avatarIndex} name={me.name} className="h-14 w-14" />
           <div className="min-w-0">
-            <p className="truncate text-[18px] font-black text-ink-900">{me.name}님</p>
+            <h1 className="truncate text-[18px] font-black text-ink-900">{me.name}님</h1>
             <p className="truncate text-[12.5px] text-ink-500">{me.email}</p>
             {emailResult === 'verified' ? <p className="text-[11.5px] font-bold text-brand-700">이메일 인증을 완료했습니다.</p> : null}
             {emailResult === 'expired' || emailResult === 'invalid' ? <p className="text-[11.5px] font-bold text-danger-500">{emailResult === 'expired' ? '이메일 인증 링크가 만료되었습니다.' : '이메일 인증 링크를 확인할 수 없습니다.'}</p> : null}
