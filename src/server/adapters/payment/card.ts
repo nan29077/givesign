@@ -33,7 +33,16 @@ export interface CardCheckout {
 
 export interface CardPaymentAdapter {
   info(): AdapterInfo;
-  createCheckout(input: { chargeId: string; amount: bigint; productName: string }): Promise<ProviderResult<CardCheckout>>;
+  /**
+   * 결제창을 만든다. `returnUrl` 은 결제창이 끝난 뒤 브라우저가 돌아올 우리 서버 복귀 지점(/api/payments/card/return,
+   * 결제 건과 서명이 붙어 있다)이다 — 실공급자는 이 주소를 결제창 요청의 복귀(return/next) 주소로 넘긴다(2026-12-17 점검 F-6).
+   */
+  createCheckout(input: { chargeId: string; amount: bigint; productName: string; returnUrl: string }): Promise<ProviderResult<CardCheckout>>;
+  /**
+   * 복귀 지점이 받은 공급자 값(쿼리·폼)에서 승인 재료(authToken)와 취소 여부를 읽는다(2026-12-17 점검 F-6).
+   * 규격의 필드 이름은 어댑터만 안다. 결제 성공의 근거는 여기가 아니라 approve 응답이다.
+   */
+  parseReturn(params: Record<string, string>): { authToken: string | null; canceled: boolean };
   /** 결제창 인증 결과로 승인한다. 타임아웃이면 예외(MockPaymentTimeout 등) — 호출부가 inquire 로 확정한다. */
   approve(req: { orderNo: string; amount: bigint; authToken: string }): Promise<ProviderResult<ApproveResult>>;
   inquire(orderNo: string): Promise<ProviderResult<{ status: InquiryStatus; providerTid?: string; amount?: bigint }>>;
@@ -74,6 +83,10 @@ export const mockCardAdapter: CardPaymentAdapter = {
         mock: true,
       },
     };
+  },
+  parseReturn(params) {
+    // 모의 결제창은 이 지점을 거치지 않고 자기 화면(/mock/pg/card)에서 끝난다. 형태만 맞춘다.
+    return { authToken: params.authToken || null, canceled: params.decision === 'cancel' };
   },
   async approve(req) {
     const tail = Number(req.amount % 1000n);

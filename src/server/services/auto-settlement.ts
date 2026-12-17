@@ -6,7 +6,10 @@ import { logger } from '@/lib/logger';
 import { toDateKey, settlementDateFor } from '@/lib/business-day';
 import { loadHolidaysAround } from './settlement-schedule';
 import { resolveFeePolicy, getSettlementSummary, createSettlementRequest, markSettlementPaid } from './settlement';
-import { getPayoutAdapter } from '@/server/adapters/payout';
+import { getPayoutAdapter, payoutMode } from '@/server/adapters/payout';
+
+/** PAYOUT_PROVIDER=manual 일 때 자동 지급을 건너뛰는 사유(2026-12-17 점검 F-2). */
+export const MANUAL_PAYOUT_REASON = '수동 지급 모드(PAYOUT_PROVIDER=manual) — 지급 파일로 보내고 지급 완료를 기록합니다';
 import { notifySuperAdmins } from './notifications';
 import { PAID_STATUSES } from '@/components/studio/shared';
 
@@ -150,6 +153,11 @@ export async function runMerchantPayout(
       return { status: 'SKIPPED', amount: 0n, reason: '정산 계좌 인증 미완료' };
     }
 
+    // 2026-12-17 점검 F-2: 지급 어댑터를 **회차를 만들기 전에** 고른다. 예전에는 회차 생성·승인·결제 건 묶기 뒤에
+    // 어댑터를 골라, 구현되지 않은 PAYOUT_PROVIDER 면 승인된 회차가 결제 건을 묶은 채 영영 지급되지 않고 남았다.
+    if (payoutMode() === 'manual') return { status: 'SKIPPED', amount: 0n, reason: MANUAL_PAYOUT_REASON };
+    const adapter = getPayoutAdapter();
+
     const { charges } = await findDueCharges(merchantId, now);
     if (charges.length === 0) return { status: 'SKIPPED', amount: 0n, reason: '지급일이 도래한 결제 없음' };
 
@@ -199,7 +207,6 @@ export async function runMerchantPayout(
       data: { settlementRequestId: request.id },
     });
 
-    const adapter = getPayoutAdapter();
     // 이체를 시도했다는 사실을 호출 **전에** 남긴다. 여기서 프로세스가 죽어도
     // 회차가 "이체 시도함" 으로 남아야 다음 배치가 같은 돈을 다시 보내지 않는다.
     await prisma.settlementRequest.update({
@@ -378,6 +385,7 @@ export async function retryPayout(
   if (!merchant || merchant.status !== 'APPROVED') return { ok: false, message: '지급할 수 없는 사회복지기관 상태입니다.' };
   if (!account || !account.verified) return { ok: false, message: '정산 계좌 인증이 완료되지 않았습니다.' };
 
+  if (payoutMode() === 'manual') return { ok: false, message: `${MANUAL_PAYOUT_REASON}. 자동 재시도는 하지 않습니다.` };
   const adapter = getPayoutAdapter();
 
   // 1) 먼저 조회. 이미 성공한 건이면 재이체하지 않고 결과만 반영한다.

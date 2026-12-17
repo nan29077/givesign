@@ -16,7 +16,10 @@ function bool(key: string, fallback = false): boolean {
 }
 
 function num(key: string, fallback: number): number {
-  const v = Number(process.env[key]);
+  // 빈 값("")은 0 이 아니라 기본값이다(2026-12-17 점검 F-7 — 예시 설정을 복사해 빈 칸으로 두면 유효시간 0초 등이 됐다).
+  const raw = process.env[key];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const v = Number(raw);
   return Number.isFinite(v) ? v : fallback;
 }
 
@@ -504,6 +507,10 @@ export function assertProductionSafety(): string[] {
   if (env.crypto.provider === 'aws-kms' && !env.crypto.kmsKeyId) {
     problems.push('CRYPTO_PROVIDER=aws-kms 인데 AWS_KMS_KEY_ID 가 비어 있습니다.');
   }
+  // 2026-12-17 점검 F-10: KMS 로 감싼 데이터키(부팅 때 풀어 쓴다). 형식 검사는 crypto-provider.ts 가 부팅 때 한다.
+  if (env.crypto.provider === 'aws-kms' && (!str('CRYPTO_KMS_DATA_KEYS') || !str('CRYPTO_KMS_ACTIVE_KEY_ID'))) {
+    problems.push('CRYPTO_PROVIDER=aws-kms 인데 CRYPTO_KMS_DATA_KEYS 또는 CRYPTO_KMS_ACTIVE_KEY_ID 가 비어 있습니다. (npx tsx tools/kms-data-key.ts)');
+  }
   if (env.crypto.sessionSecret.startsWith('dev-only')) problems.push('SESSION_SECRET 이 기본값입니다.');
   // 정기후원·자동정산 배치는 CRON_SECRET 이 없으면 운영에서 401 로 조용히 멈춘다.
   if (!env.cron.secret) problems.push('CRON_SECRET 이 비어 있습니다. (정기후원·자동정산 배치가 실행되지 않습니다)');
@@ -556,6 +563,7 @@ export function assertProductionSafety(): string[] {
   }
   problems.push(...integrationBootProblems());
   problems.push(...contractBootProblems()); // 2026-11-13 5차 L: 본인인증·시점확인·카드·계좌 조회
+  problems.push(...providerValueProblems()); // 2026-12-17 점검 F-3: 오타·미구현 공급자 값
   // 결제사(헥토)를 붙였는데 PIN 인증만 mock 으로 남아 있으면, 실제 출금이 가능한 빌키를 든 채
   // 인증 단계만 모의 화면으로 통과시키게 된다. 조합 자체를 막는다.
   if (env.payment.provider === 'hecto' && isMockPinLink()) {
@@ -568,6 +576,13 @@ export function assertProductionSafety(): string[] {
   // 문자 수신·발신이 mock 이면 결제 요청을 아예 못 받거나, 링크 문자가 나가지 않는다.
   if (env.mo.provider === 'mock' && !env.emma.enabled) problems.push('MO_PROVIDER 가 mock 입니다.');
   if (env.mt.provider === 'mock') problems.push('MT_PROVIDER 가 mock 입니다. (링크 문자가 실제로 발송되지 않습니다)');
+  // 2026-12-17 점검 F-3: 실사업자를 골랐는데 키가 없으면 모든 문자가 "설정 없음" 으로 실패한다(결제 링크·인증번호 포함).
+  if (env.mt.provider === 'coolsms' && (!env.mt.apiKey || !env.mt.apiSecret)) {
+    problems.push('MT_PROVIDER=coolsms 인데 MT_API_KEY 또는 MT_API_SECRET 이 비어 있습니다. (모든 문자 발송이 실패합니다)');
+  }
+  if (env.mt.provider === 'emma' && !env.emma.enabled) {
+    problems.push('MT_PROVIDER=emma 인데 EMMA_ENABLED 가 꺼져 있습니다. (모든 문자 발송이 실패합니다)');
+  }
   // 발신번호 기본값(15880000)은 형식만 맞춘 자리표시자다. 그대로 두면 사업자에 등록되지 않은
   // 번호로 발송을 시도해 전건 실패하거나, 남의 번호로 문자가 나간다.
   if (!process.env.MT_FROM_NUMBER || process.env.MT_FROM_NUMBER.trim() === '') {
@@ -583,7 +598,10 @@ export function assertProductionSafety(): string[] {
     problems.push('운영에서는 SAFE_MODE=false 여야 합니다. (true 이면 결제·문자가 mock 으로 대체됩니다)');
   }
   if (env.payout.provider === 'mock') {
-    problems.push('PAYOUT_PROVIDER 가 mock 입니다. mock 지급대행은 이체 없이 정산을 완료 처리합니다.');
+    problems.push(
+      'PAYOUT_PROVIDER 가 mock 입니다. mock 지급대행은 이체 없이 정산을 완료 처리합니다. ' +
+        '(지급대행 계약 전이면 PAYOUT_PROVIDER=manual — 자동 이체 없이 지급 파일로 보냅니다)',
+    );
   }
   // 되돌림용 스위치들은 운영에서 열려 있으면 안 된다.
   if (allowLegacyWebInstantPay()) {
@@ -649,6 +667,66 @@ export function integrationBootProblems(): string[] {
 }
 
 /**
+ * 공급자 값 목록 (2026-12-17 점검 F-3). **구현된** 값만 적는다.
+ *
+ * 예전에는 오타·미구현 공급자(PAYOUT_PROVIDER=kftc, ESIGN_PROVIDER=modusign, MO_PROVIDER=xyz 등)가 부팅 점검을
+ * 그대로 통과했다. 그 값은 호출 시점에야 "구현되지 않았습니다" 예외가 되거나(결제·문자 수신·지급) 조용히 실패해
+ * 운영이 시작된 뒤에야 드러난다. 관리자 "외부 연동 준비 현황"(integration-readiness.ts)도 이 표를 쓴다.
+ */
+export const PROVIDER_VALUES = {
+  PAYMENT_PROVIDER: ['mock', 'hecto'],
+  MO_PROVIDER: ['mock', 'mtonet'],
+  MT_PROVIDER: ['mock', 'coolsms', 'emma'],
+  PAYOUT_PROVIDER: ['mock', 'manual'],
+  ALIMTALK_PROVIDER: ['mock', 'coolsms'],
+  SOCIAL_PROVIDER: ['mock', 'live'],
+  ESIGN_PROVIDER: ['mock', 'internal'],
+  CONTENT_PROVIDER: ['mock', 'llm', 'anthropic', 'openai'],
+  LLM_PROVIDER: ['mock', 'anthropic', 'openai'],
+  OCR_PROVIDER: ['mock', 'anthropic'],
+  MAIL_PROVIDER: ['mock', 'ses'],
+  CRYPTO_PROVIDER: ['local', 'aws-kms'],
+  STORAGE_DRIVER: ['local', 's3'],
+  CRON_RUNNER: ['internal', 'external', 'off'],
+} as const satisfies Record<string, readonly string[]>;
+
+export type ProviderEnvKey = keyof typeof PROVIDER_VALUES;
+
+/** 계약·규격 수령 후 구현할 값(알려진 공급자). 오타와 구분해 안내 문구를 다르게 한다. */
+export const PLANNED_PROVIDER_VALUES: Partial<Record<ProviderEnvKey, readonly string[]>> = {
+  ALIMTALK_PROVIDER: ['emma'],
+  ESIGN_PROVIDER: ['paysign', 'modusign'],
+  PAYOUT_PROVIDER: ['hecto', 'kftc', 'settlebank'],
+};
+
+/** 코드가 소문자로 바꿔 읽는 값. 나머지는 적힌 그대로 비교한다(대문자 'HECTO' 는 어댑터가 모른다). */
+const CASE_INSENSITIVE_PROVIDER_KEYS: ReadonlySet<ProviderEnvKey> = new Set([
+  'CONTENT_PROVIDER', 'LLM_PROVIDER', 'OCR_PROVIDER', 'STORAGE_DRIVER', 'CRON_RUNNER',
+]);
+
+/** 환경변수에 적힌 공급자 값(비면 기본값). */
+export function providerValue(key: ProviderEnvKey): string {
+  const fallback = PROVIDER_VALUES[key][0];
+  const v = str(key, fallback).trim();
+  return CASE_INSENSITIVE_PROVIDER_KEYS.has(key) ? v.toLowerCase() : v;
+}
+
+export function providerValueProblems(): string[] {
+  const problems: string[] = [];
+  for (const key of Object.keys(PROVIDER_VALUES) as ProviderEnvKey[]) {
+    const v = providerValue(key);
+    const allowed = PROVIDER_VALUES[key] as readonly string[];
+    if (allowed.includes(v)) continue;
+    if (PLANNED_PROVIDER_VALUES[key]?.includes(v)) {
+      problems.push(`${key}=${v} 는 아직 구현되지 않았습니다(계약·규격 수령 후 구현). 지금 쓸 수 있는 값: ${allowed.join(' | ')}`);
+    } else {
+      problems.push(`${key}=${v} 는 알 수 없는 값입니다. 쓸 수 있는 값: ${allowed.join(' | ')}`);
+    }
+  }
+  return problems;
+}
+
+/**
  * 기동을 막지는 않지만 운영자가 확인해야 하는 설정.
  *
  * "없으면 서비스가 위험한 값"은 assertProductionSafety() 에서 기동을 중단시키고,
@@ -702,6 +780,22 @@ export function bootWarnings(): string[] {
       warnings.push(`MAIL_PROVIDER=mock 입니다 (APP_ENV=${env.appEnv}). 비밀번호 재설정·이메일 인증 메일이 발송되지 않습니다.`);
     }
   }
+  // 2026-12-17 점검 F-7: 예시 설정의 "${APP_BASE_URL}/..." 를 그대로 옮기면 비밀 저장소·dotenv 는 변수를 펼치지 않아
+  // 글자 그대로 남는다(결제창 복귀·소셜 로그인 주소가 깨진다). 펼쳐지지 않은 주소를 알린다.
+  for (const k of ['APP_BASE_URL', 'HECTO_CALLBACK_URL', 'KAKAO_REDIRECT_URI', 'NAVER_REDIRECT_URI', 'S3_PUBLIC_BASE', 'CRON_RUNNER_BASE_URL']) {
+    if ((process.env[k] ?? '').includes('${')) warnings.push(`${k} 에 펼쳐지지 않은 변수(\${...})가 있습니다. 절대 주소로 적어 주세요.`);
+  }
+  // 2026-12-17 점검 F-3: 운영은 부팅을 막고(assertProductionSafety), 그 밖의 환경은 경고로 남긴다.
+  if (!isProd) for (const p of providerValueProblems()) warnings.push(p);
+  // 실연동 LLM·글자 읽기를 골랐는데 키가 없으면 호출하지 않는다(화면에 "설정 없음"). 부팅 로그에도 남긴다.
+  const llm = llmConfig();
+  if (llm.provider === 'anthropic' && !llm.anthropicKey) warnings.push('LLM_PROVIDER=anthropic 인데 ANTHROPIC_API_KEY 가 비어 있습니다. AI 초안·대본이 동작하지 않습니다.');
+  if (llm.provider === 'openai' && (!llm.openaiKey || !llm.model)) warnings.push('LLM_PROVIDER=openai 인데 OPENAI_API_KEY 또는 LLM_MODEL 이 비어 있습니다. AI 초안·대본이 동작하지 않습니다.');
+  if (providerValue('OCR_PROVIDER') === 'anthropic' && !llm.anthropicKey) warnings.push('OCR_PROVIDER=anthropic 인데 ANTHROPIC_API_KEY 가 비어 있습니다. 서식·등록증 자동 인식이 동작하지 않습니다.');
+  const kakao = env.social.kakao;
+  const naver = env.social.naver;
+  if (kakao.clientId && !kakao.redirectUri) warnings.push('KAKAO_CLIENT_ID 가 있는데 KAKAO_REDIRECT_URI 가 비어 있습니다. 카카오 로그인이 "준비 중" 으로 보입니다.');
+  if (naver.clientId && (!naver.clientSecret || !naver.redirectUri)) warnings.push('NAVER_CLIENT_ID 가 있는데 NAVER_CLIENT_SECRET 또는 NAVER_REDIRECT_URI 가 비어 있습니다. 네이버 로그인이 "준비 중" 으로 보입니다.');
   return warnings;
 }
 

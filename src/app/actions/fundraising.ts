@@ -22,7 +22,7 @@ import {
 import type { StudioActionState } from '@/app/actions/studio';
 import { ExportGateError, issueHometaxExportToken } from '@/server/services/hometax-export-gate';
 import type { CampaignStatus, OrganizationType } from '@/generated/prisma/enums';
-import { kstDateKey } from '@/lib/datetime';
+import { kstDateKey, kstYear } from '@/lib/datetime';
 
 /**
  * 기관 콘솔 — 캠페인 · 후원페이지 · 기관 정보 · 기부금영수증 액션.
@@ -256,7 +256,7 @@ export async function saveOrganizationInfoAction(_prev: StudioActionState, f: Fo
 
 function parseYear(v: string): number | null {
   const n = Number(v);
-  const now = new Date().getFullYear();
+  const now = kstYear();
   return Number.isInteger(n) && n >= 2020 && n <= now ? n : null;
 }
 
@@ -338,7 +338,7 @@ export async function prepareHometaxExportAction(_prev: HometaxExportGateState, 
     return { ok: false, message: (e as Error).message || '기관 권한이 필요합니다.' };
   }
   const year = Number(text(f, 'year'));
-  const nowYear = new Date().getFullYear();
+  const nowYear = kstYear();
   if (!Number.isInteger(year) || year < 2020 || year > nowYear) return { ok: false, message: '귀속 연도가 올바르지 않습니다.' };
   const password = typeof f.get('password') === 'string' ? (f.get('password') as string) : '';
   try {

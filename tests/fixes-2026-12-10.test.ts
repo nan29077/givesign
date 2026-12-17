@@ -121,7 +121,8 @@ describe('A-2: 성공 뒤 이동은 응답을 받은 자리에서 예약한다',
 
   it('공용 훅은 정리 함수로 이동을 취소하지 않는다', () => {
     const src = read('src/components/ui/use-redirecting-action.ts').replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(src).toContain('window.setTimeout(() => router.push(to), delayMs)');
+    // 2026-12-17: 기다리는 사이 다른 화면으로 옮겼으면 끌어오지 않도록 경로 확인이 더해졌다(취소가 아니라 조건부 이동).
+    expect(src).toMatch(/window\.setTimeout\(\(\) => \{\s*if \(window\.location\.pathname === from\) router\.push\(to\);\s*\}, delayMs\)/);
     expect(src).not.toContain('clearTimeout');
     expect(src).not.toContain('useEffect');
   });

@@ -52,6 +52,15 @@ export const HECTO_SPEC = {
   /** 성공 응답 코드 */
   successCode: '0000',
   /**
+   * 계좌 등록 결제창 복귀 파라미터 이름(2026-12-17 점검 F-1). 앞에 있는 이름부터 찾는다.
+   * TODO(계약 후): 연동규격서의 실제 필드명과 대조한다. 결과 코드가 없으면 인증번호 유무로만 판단한다.
+   */
+  registrationReturn: {
+    authNo: ['authNo', 'outAuthNo'],
+    resultCode: ['outRsltCd', 'resultCd', 'rsltCd', 'outStatCd'],
+    resultMessage: ['outRsltMsg', 'resultMsg', 'rsltMsg'],
+  },
+  /**
    * 거래결과조회 상태값(outStatCd / outTrStat).
    * TODO(계약 후): 연동규격서의 실제 실패 코드를 `failed` 에 넣는다.
    * 여기에 없는 값(빈 값·필드명 불일치 포함)은 PENDING(결과 미확인 → 대사)으로 본다.
@@ -82,7 +91,8 @@ function requiredCredentials(): string[] {
   if (!env.payment.hectoMid) missing.push('HECTO_MID');
   if (!env.payment.hectoHashKey) missing.push('HECTO_HASH_KEY');
   if (!env.payment.hectoAesKey) missing.push('HECTO_AES_KEY');
-  if (!env.payment.hectoCallbackUrl) missing.push('HECTO_CALLBACK_URL');
+  // HECTO_CALLBACK_URL 은 선택이다(2026-12-17 점검 F-1): 비우면 ${APP_BASE_URL}/api/payments/hecto/return 을 쓴다.
+  // 운영 APP_BASE_URL 이 https 가 아니면 부팅 점검이 따로 막는다.
   return missing;
 }
 
@@ -142,6 +152,65 @@ export function authWindowHash(input: {
   return sha256Hex(
     `${input.mercntId}${input.ordNo}${input.trDay}${input.trTime}${input.trPricePlain}${input.callbackUrlHost}${input.hashKey}`,
   );
+}
+
+/**
+ * 결제창 복귀 파라미터 해석(2026-12-17 점검 F-1). 성공 여부의 근거는 여기가 아니라 빌키 발급 API 응답이다
+ * (completeRegistration). 여기서는 "인증번호가 왔는가 · 결제사가 실패를 알렸는가" 만 본다.
+ */
+export function parseHectoRegistrationReturn(params: Record<string, string>): {
+  authNo: string | null;
+  failed: boolean;
+  code: string | null;
+  message: string | null;
+} {
+  const pick = (names: readonly string[]) => {
+    for (const n of names) {
+      const v = params[n];
+      if (typeof v === 'string' && v.trim() !== '') return v.trim();
+    }
+    return null;
+  };
+  const spec = HECTO_SPEC.registrationReturn;
+  const authNo = pick(spec.authNo);
+  const code = pick(spec.resultCode);
+  const message = pick(spec.resultMessage);
+  const failed = !authNo || (code !== null && code !== HECTO_SPEC.successCode);
+  return { authNo, failed, code, message };
+}
+
+function absoluteUrlOrNull(v: string): string | null {
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 계좌 등록 결제창의 서버 복귀 경로(2026-12-17 점검 F-1). */
+export const HECTO_REGISTRATION_RETURN_PATH = '/api/payments/hecto/return';
+
+/**
+ * 결제창 복귀 주소(callbackUrl).
+ *
+ * 예전에는 `HECTO_CALLBACK_URL || returnUrl` 이었다. 예시 설정의 HECTO_CALLBACK_URL 은 없는 경로였고,
+ * returnUrl(`/r/{토큰}/complete`)은 화면이라 결제사의 POST 복귀를 받지 못하며 우리 등록번호도 실리지 않았다.
+ * 지금은 서버 복귀 지점(`/api/payments/hecto/return`)에 링크 토큰·등록번호를 쿼리로 붙인다.
+ * HECTO_CALLBACK_URL 을 지정하면 그 주소(결제사에 등록한 도메인)를 쓰되 같은 쿼리를 붙인다.
+ */
+export function hectoRegistrationCallbackUrl(
+  params: { linkToken: string; registrationId: string } | undefined,
+  fallbackReturnUrl: string,
+): string {
+  const configured = absoluteUrlOrNull(env.payment.hectoCallbackUrl);
+  if (!params) return configured ?? fallbackReturnUrl;
+  // 펼쳐지지 않은 "${APP_BASE_URL}/..." 같은 값(비밀 저장소는 변수를 펼치지 않는다)은 쓰지 않고 기본 경로로 간다.
+  const url = new URL(configured ?? `${env.baseUrl}${HECTO_REGISTRATION_RETURN_PATH}`);
+  url.searchParams.set('t', params.linkToken);
+  url.searchParams.set('rid', params.registrationId);
+  return url.toString();
 }
 
 /** 호스트만 뽑는다(스킴·경로 제외). 해시 재료 규격이 호스트만 요구한다. */
@@ -264,7 +333,7 @@ export const hectoPaymentAdapter: PaymentAdapter = {
    * 내통장결제 가입(계좌 인증 + 출금이체 동의) 결제창 URL 을 만든다.
    * 결제창 인증 유효시간은 10분이므로 expiresAt 을 그에 맞춘다.
    */
-  async createRegistrationSession({ payerRef, returnUrl, method = 'ACCOUNT' }): Promise<ProviderResult<RegistrationSession>> {
+  async createRegistrationSession({ payerRef, returnUrl, method = 'ACCOUNT', callbackParams }): Promise<ProviderResult<RegistrationSession>> {
     assertConfigured();
 
     // 카드 빌링키는 결제창 경로·필드 규격이 내통장결제와 다르다.
@@ -279,7 +348,7 @@ export const hectoPaymentAdapter: PaymentAdapter = {
     // 등록(빌키 발급) 단계는 실제 출금이 없으므로 금액 0 으로 요청한다.
     const trPricePlain = '0';
     const ordNo = `REG${trDay}${trTime}${payerRef.slice(-8)}`;
-    const callbackUrl = env.payment.hectoCallbackUrl || returnUrl;
+    const callbackUrl = hectoRegistrationCallbackUrl(callbackParams, returnUrl);
 
     const hash = authWindowHash({
       mercntId: env.payment.hectoMid,

@@ -92,6 +92,11 @@ export interface PaymentAdapter {
     notifyUrl: string;
     /** 생략하면 ACCOUNT. 카드 빌링키는 규격 수령 후 어댑터에서 분기한다. */
     method?: PaymentMethodKind;
+    /**
+     * 결제창이 서버 복귀 지점(/api/payments/hecto/return)으로 돌아올 때 어느 등록 건인지 알기 위한 값
+     * (2026-12-17 점검 F-1). 결제사는 우리 등록번호를 모르므로 복귀 주소의 쿼리에 실어 보낸다.
+     */
+    callbackParams?: { linkToken: string; registrationId: string };
   }): Promise<ProviderResult<RegistrationSession>>;
   completeRegistration(payload: Record<string, unknown>): Promise<ProviderResult<RegistrationResult>>;
   /**

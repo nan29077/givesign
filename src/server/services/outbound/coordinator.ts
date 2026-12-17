@@ -42,7 +42,9 @@ export function coordinatorEnabled(): boolean {
 
 /** 묶음 대기 시간(ms). 0 이면 쌓자마자 그 후원자 대기분을 보낸다(테스트 기본값). */
 export function coalesceWaitMs(): number {
-  const n = Number(process.env.OUTBOUND_COALESCE_MINUTES ?? 10);
+  // 빈 값("")은 0분(즉시)이 아니라 기본값으로 본다(2026-12-17 점검 F-7).
+  const raw = process.env.OUTBOUND_COALESCE_MINUTES;
+  const n = raw === undefined || raw.trim() === '' ? 10 : Number(raw);
   return (Number.isFinite(n) && n >= 0 ? n : 10) * 60_000;
 }
 

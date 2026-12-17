@@ -7,7 +7,7 @@ import { ActionForm, InlineActionForm } from '@/components/studio/action-form';
 import { HometaxExportForm } from '@/components/studio/hometax-export-form';
 import { issueReceiptAction, issueReceiptsBulkAction, reissueReceiptAction, voidReceiptAction } from '@/app/actions/fundraising';
 import { issuerReadiness, receiptCandidates, receiptStatusLabel, DONATION_CODES } from '@/server/services/receipts';
-import { formatKst } from '@/lib/datetime';
+import { formatKst, kstYear } from '@/lib/datetime';
 import { formatNumber, formatWon } from '@/lib/money';
 import { displayPayerName } from '@/lib/payer-name';
 import { OfflineReceiptNotice } from '@/components/studio/deposits/offline-receipt-notice';
@@ -24,7 +24,7 @@ export const dynamic = 'force-dynamic';
 export default async function StudioReceiptsPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const { merchantId } = await requireMerchant();
   const sp = await searchParams;
-  const nowYear = new Date().getFullYear();
+  const nowYear = kstYear();
   const years = Array.from({ length: Math.min(5, nowYear - 2025 + 1) }, (_, i) => nowYear - i);
   const year = years.includes(Number(sp.year)) ? Number(sp.year) : nowYear;
 

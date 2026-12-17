@@ -114,7 +114,27 @@ export const mockPayoutAdapter: PayoutAdapter = {
   },
 };
 
+/**
+ * 지급 방식 (2026-12-17 점검 F-2).
+ *  - mock   : 모의 지급(이체 없음). 운영 부팅 거부.
+ *  - manual : 지급대행 계약 전 운영. 자동 지급 배치는 아무것도 만들지 않고, 관리자가 지급 파일(은행 대량이체)로
+ *             보낸 뒤 지급 완료를 기록한다. 이체 API 를 부르지 않으므로 성공을 꾸미지 않는다.
+ *  - 그 밖  : 실연동 어댑터가 아직 없다(계약 후 구현) — 운영 부팅 거부.
+ */
+export type PayoutMode = 'mock' | 'manual' | 'unimplemented';
+
+export function payoutMode(): PayoutMode {
+  const p = env.payout.provider;
+  if (p === 'mock') return 'mock';
+  if (p === 'manual') return 'manual';
+  return 'unimplemented';
+}
+
 export function getPayoutAdapter(): PayoutAdapter {
+  if (payoutMode() === 'manual') {
+    // 호출부(자동 지급·재시도)는 manual 이면 먼저 걸러야 한다. 여기까지 왔다면 흐름 오류다.
+    throw new Error('PAYOUT_PROVIDER=manual 입니다. 자동 이체를 하지 않습니다 — 지급 파일로 보내고 지급 완료를 기록해 주세요.');
+  }
   if (env.payout.provider !== 'mock') {
     // 실연동 어댑터가 없는데 mock 을 돌려주면, 이체가 0원인 채로 markSettlementPaid 가
     // 원장에 지급 분개를 남긴다(append-only 라 반대분개 없이는 되돌릴 수도 없다).

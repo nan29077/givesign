@@ -2,6 +2,7 @@ import { requireMerchant, writeAudit } from '@/server/auth';
 import { isSameOrigin } from '@/server/request-guard';
 import { buildHometaxExport, ReceiptError } from '@/server/services/receipts';
 import { consumeHometaxExportToken, ExportGateError } from '@/server/services/hometax-export-gate';
+import { kstYear } from '@/lib/datetime';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,7 +46,7 @@ export async function POST(req: Request) {
     return typeof v === 'string' ? v : '';
   };
   const year = Number(field('year'));
-  const nowYear = new Date().getFullYear();
+  const nowYear = kstYear();
   if (!Number.isInteger(year) || year < 2020 || year > nowYear) {
     return new Response('귀속 연도가 올바르지 않습니다.', { status: 400 });
   }

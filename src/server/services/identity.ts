@@ -1,7 +1,7 @@
 import { prisma } from '@/server/db';
 import { newId } from '@/lib/id';
 import { generateToken, hmac, phoneHash, sha256 } from '@/lib/crypto';
-import { contractIntegrations, env } from '@/lib/env';
+import { contractIntegrations, env, isLocal } from '@/lib/env';
 import { logger } from '@/lib/logger';
 import { getIdentityAdapter } from '@/server/adapters/identity';
 
@@ -71,10 +71,21 @@ export function isIdentityPurpose(v: unknown): v is IdentityPurpose {
   return typeof v === 'string' && (IDENTITY_PURPOSES as string[]).includes(v);
 }
 
+/** 본인인증 공급자 복귀 주소(서버 처리기). */
+export const IDENTITY_RETURN_PATH = '/api/identity/return';
+export function identityReturnUrl(requestToken: string): string {
+  return `${env.baseUrl}${IDENTITY_RETURN_PATH}?req=${encodeURIComponent(requestToken)}`;
+}
+
 /** 인증 시작 → 공급자 인증창 주소. 원문 토큰은 주소에만 있고 DB 에는 해시만 남는다. */
 export async function startIdentityVerification(input: { purpose: IdentityPurpose; returnPath: string; now?: Date }): Promise<{ redirectUrl: string; mock: boolean }> {
   const now = input.now ?? new Date();
   const adapter = getIdentityAdapter();
+  // 2026-12-17 점검: 로컬이 아닌 환경에서 모의 본인인증은 그 단계가 본인인증을 요구할 때만 연다(운영 부팅 점검이
+  // 요구+mock 조합을 막으므로 운영에서는 사실상 닫힌다). 요구하지 않는 단계에 쓰지도 않을 모의 인증 행을 만들지 않는다.
+  if (!isLocal && adapter.info().mode === 'mock' && !identityRequired(input.purpose)) {
+    throw new Error('이 단계에는 본인인증이 필요하지 않습니다.');
+  }
   const requestToken = generateToken(24);
   const returnPath = safeReturnPath(input.returnPath);
   await prisma.identityVerification.create({
@@ -88,7 +99,9 @@ export async function startIdentityVerification(input: { purpose: IdentityPurpos
       expiresAt: new Date(now.getTime() + REQUEST_TTL_SEC * 1000),
     },
   });
-  const started = await adapter.start({ requestToken, returnUrl: `${env.baseUrl}/identity/return` });
+  // 2026-12-17 점검 F-5: 공급자는 우리 요청 토큰을 모르므로 돌아오는 주소에 실어 보낸다. 서버 복귀 지점이 결과를 받아
+  // completeIdentityVerification 으로 넘긴다(공급자 값 해석은 어댑터 fetchResult 가 한다).
+  const started = await adapter.start({ requestToken, returnUrl: identityReturnUrl(requestToken) });
   if (!started.ok || !started.data) throw new Error(started.message ?? '본인인증을 시작하지 못했습니다.');
   return { redirectUrl: started.data.redirectUrl, mock: adapter.info().mode === 'mock' };
 }

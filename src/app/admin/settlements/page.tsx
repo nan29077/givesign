@@ -295,6 +295,13 @@ export default async function AdminSettlementsPage({
               운영 전환 시 지급대행사 규격에 맞춘 어댑터로 교체해야 합니다.
             </Notice>
           </div>
+        ) : env.payout.provider === 'manual' ? (
+          <div className="mt-3">
+            <Notice tone="brand" title="수동 지급 모드입니다">
+              PAYOUT_PROVIDER 가 manual 이라 자동 지급 배치는 이체하지 않습니다. 정산 요청을 승인한 뒤 지급 파일(은행 대량이체)로
+              보내고, 이체를 마친 회차에 지급 완료를 기록해 주세요.
+            </Notice>
+          </div>
         ) : null}
 
         {payout.blocked.length > 0 ? (

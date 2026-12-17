@@ -20,7 +20,11 @@ export function useRedirectingAction<S extends RedirectingState, P>(action: (pre
       const next = await action(prev, payload);
       if (next?.ok && next.redirectTo) {
         const to = next.redirectTo;
-        window.setTimeout(() => router.push(to), delayMs);
+        // 기다리는 사이 사용자가 다른 화면으로 옮겼으면 끌어오지 않는다(2026-12-17 점검).
+        const from = window.location.pathname;
+        window.setTimeout(() => {
+          if (window.location.pathname === from) router.push(to);
+        }, delayMs);
       }
       return next;
     },

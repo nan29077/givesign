@@ -13,6 +13,9 @@ import { logger } from '@/lib/logger';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/** 통합 계정(관리자·기관·통합 후원자) 소셜 로그인 개방 여부. 콜백의 통합 계정 분기를 구현할 때 함께 켠다. */
+const UNIFIED_SOCIAL_LOGIN_ENABLED = false;
+
 /**
  * 소셜 간편 로그인 시작.
  *
@@ -37,6 +40,14 @@ export async function GET(req: Request, ctx: { params: Promise<{ provider: strin
       new URL(`${backTo}?error=social_not_ready&provider=${provider}`, req.url),
       303,
     );
+  }
+
+  // 2026-12-17 점검 F-4: 카카오·네이버 어댑터가 실연동되면서, 여기서 공급자로 보내면 돌아온 콜백(통합 계정 분기)은
+  // 아직 로그인을 처리하지 않아 동의만 받고 "준비 중" 이 된다. 통합 계정 소셜 로그인(기존 계정 연결 정책)이 정해질
+  // 때까지는 공급자로 보내지 않는다. 기관 후원 회원 로그인(/donate/[code]/social)은 그대로 연다.
+  if (!UNIFIED_SOCIAL_LOGIN_ENABLED) {
+    logger.info('통합 계정 소셜 로그인 미개방 요청', { provider, mode });
+    return NextResponse.redirect(new URL(`${backTo}?error=social_not_ready&provider=${provider}`, req.url), 303);
   }
 
   try {

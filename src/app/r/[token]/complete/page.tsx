@@ -47,6 +47,8 @@ export default async function RegistrationCompletePage({
   const bankCode = one(sp.bankCode);
   const bankName = one(sp.bankName);
   const account = one(sp.account);
+  // 실결제사(헥토) 복귀 지점(/api/payments/hecto/return)이 넘기는 결제창 인증번호. 빌키 발급 재료다(2026-12-17 점검 F-1).
+  const authNo = one(sp.authNo);
   const failed = one(sp.fail) === '1' || one(sp.result) === 'FAIL';
   const failMessage = one(sp.message);
 
@@ -136,7 +138,7 @@ export default async function RegistrationCompletePage({
     const res = await completeRegistrationAction({
       token,
       registrationId: registration.id,
-      providerPayload: { tid, bankCode, bankName, account },
+      providerPayload: { tid, bankCode, bankName, account, ...(authNo ? { authNo } : {}) },
     });
     ok = res.ok;
     message = res.message;

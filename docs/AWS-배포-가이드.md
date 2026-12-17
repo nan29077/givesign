@@ -138,6 +138,10 @@ CMD ["node", "server.js"]
 | `APP_BASE_URL` | `https://...` | 결제 콜백 해시 재료 |
 | `CRYPTO_PROVIDER` | `aws-kms` | 개인정보 봉투암호화 |
 | `AWS_KMS_KEY_ID` | KMS 키 ARN | |
+| `CRYPTO_KMS_DATA_KEYS` / `CRYPTO_KMS_ACTIVE_KEY_ID` | `k2026=<base64>` / `k2026` | KMS 로 감싼 데이터키. `npx tsx tools/kms-data-key.ts k2026` 로 만든다. 작업 역할에 `kms:Decrypt` 필요(2026-12-17) |
+| `PAYOUT_PROVIDER` | `manual`(지급대행 계약 전) | `mock` 은 부팅 거부. manual 은 자동 이체 없이 지급 파일로 보낸다(2026-12-17) |
+| `MT_PROVIDER` · `MT_API_KEY` · `MT_API_SECRET` | `coolsms` + 키 | 키가 비면 부팅 거부(모든 문자 실패 방지, 2026-12-17) |
+| 공급자 값 전체 | 구현된 값만 | 오타·미구현 공급자(`ESIGN_PROVIDER=modusign` 등)는 부팅 거부. 관리자 **시스템 상태 > 외부 연동 준비 현황** 에서 확인(2026-12-17) |
 | `SESSION_SECRET` | 랜덤 32B | 기본값이면 세션 위조 가능 |
 | `PHONE_HASH_SECRET` | 랜덤 32B | 기본값이면 전화번호 해시 충돌·역산 위험 |
 | `ALLOW_INMEMORY_FALLBACK` | `false` | Redis 장애를 조용히 삼키면 한도·멱등성이 무력화됨 |

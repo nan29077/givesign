@@ -8,7 +8,7 @@ import { getReceiptProfile, payerReceiptOverview, receiptStatusLabel, RECEIPT_PR
 import { currentTermsDoc } from '@/server/services/terms';
 import { receiptScheduleNote } from '@/server/services/receipt-schedule';
 import { prisma } from '@/server/db';
-import { formatKst } from '@/lib/datetime';
+import { formatKst, kstYear } from '@/lib/datetime';
 import { formatWon } from '@/lib/money';
 
 export const dynamic = 'force-dynamic';
@@ -30,7 +30,7 @@ export default async function MyReceiptsPage({ searchParams }: { searchParams: P
     );
   }
   const sp = await searchParams;
-  const nowYear = new Date().getFullYear();
+  const nowYear = kstYear();
   const years = [nowYear, nowYear - 1, nowYear - 2];
   const year = years.includes(Number(sp.year)) ? Number(sp.year) : nowYear;
   const [profile, overview, terms] = await Promise.all([getReceiptProfile(payerId), payerReceiptOverview(payerId, year), currentTermsDoc('RECEIPT_ISSUANCE')]);

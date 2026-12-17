@@ -1,6 +1,6 @@
 import { prisma } from '@/server/db';
 import { newId } from '@/lib/id';
-import { decrypt } from '@/lib/crypto';
+import { decrypt, hmac, safeEqual } from '@/lib/crypto';
 import { env } from '@/lib/env';
 import { logger } from '@/lib/logger';
 import { cardPaymentEnabled, getCardAdapter } from '@/server/adapters/payment/card';
@@ -35,6 +35,37 @@ export interface CardStartOutcome {
 function absolute(url: string): string {
   if (/^https?:\/\//i.test(url)) return url;
   return `${env.baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+/** 카드 결제창 서버 복귀 경로(2026-12-17 점검 F-6). */
+export const CARD_RETURN_PATH = '/api/payments/card/return';
+
+/** 복귀 주소의 서명. 결제 건 번호만으로 남의 결제창을 "취소·실패" 로 닫지 못하게 한다. */
+export function cardReturnSignature(chargeId: string): string {
+  return hmac(`card-return:${chargeId}`, env.crypto.sessionSecret).slice(0, 32);
+}
+
+export function cardReturnUrl(chargeId: string): string {
+  return `${env.baseUrl}${CARD_RETURN_PATH}?c=${encodeURIComponent(chargeId)}&s=${cardReturnSignature(chargeId)}`;
+}
+
+/**
+ * 결제창 복귀 처리(2026-12-17 점검 F-6). 서명을 확인하고, 공급자 값은 어댑터(parseReturn)가 읽어
+ * completeCardCheckout 으로 넘긴다 — 승인·멱등·결과 미확인 처리는 그 한 곳이 그대로 맡는다.
+ * 모의 결제창은 자기 화면에서 끝나므로 여기로 받지 않는다(MOCK_RETURN).
+ */
+export async function completeCardReturn(params: Record<string, string>): Promise<CardCompleteResult | { ok: false; code: 'BAD_SIGNATURE' | 'MOCK_RETURN'; message: string }> {
+  const chargeId = params.c ?? '';
+  const sig = params.s ?? '';
+  if (!chargeId || !sig || !safeEqual(sig, cardReturnSignature(chargeId))) {
+    return { ok: false, code: 'BAD_SIGNATURE', message: '결제 정보를 확인할 수 없습니다. 결제는 진행되지 않았습니다.' };
+  }
+  const session = await prisma.cardCheckoutSession.findUnique({ where: { chargeId }, select: { sessionId: true, mock: true } });
+  if (!session) return { ok: false, code: 'NOT_FOUND', message: '카드 결제 세션을 찾을 수 없습니다.' };
+  if (session.mock) return { ok: false, code: 'MOCK_RETURN', message: '모의 결제창은 모의 화면에서 끝납니다.' };
+  const parsed = getCardAdapter().parseReturn(params);
+  // 승인 재료가 없으면 결제창 인증이 끝나지 않은 것이다. 추측으로 승인을 부르지 않고 출금 없는 실패로 닫는다.
+  return completeCardCheckout({ sessionId: session.sessionId, authToken: parsed.authToken, cancel: parsed.canceled || !parsed.authToken });
 }
 
 function maskUrl(url: string): string {
@@ -76,7 +107,7 @@ export async function startCardCheckout(chargeId: string, options: { notify?: bo
   const adapter = getCardAdapter();
   let created: Awaited<ReturnType<typeof adapter.createCheckout>>;
   try {
-    created = await adapter.createCheckout({ chargeId, amount: charge.amount, productName: `${charge.merchant.displayName} 후원` });
+    created = await adapter.createCheckout({ chargeId, amount: charge.amount, productName: `${charge.merchant.displayName} 후원`, returnUrl: cardReturnUrl(chargeId) });
   } catch (e) {
     created = { ok: false, code: 'ERROR', message: (e as Error).message };
   }

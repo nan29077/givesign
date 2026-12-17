@@ -12,7 +12,7 @@ export { normalizePhone, phoneTail4 } from './phone';
  *  - 빌키/OAuth 토큰/스트림키: 암호화 또는 해시 저장, 로그 출력 금지
  *
  * 운영에서는 CRYPTO_PROVIDER=aws-kms 로 전환하여 KMS 봉투암호화를 사용한다.
- * (KMS 구현은 @aws-sdk/client-kms 설치 후 kmsProvider 에 주입)
+ * (KMS provider 는 src/server/crypto-provider.ts 가 부팅 때 주입한다 — 2026-12-17 점검 F-10)
  */
 
 const ALGO = 'aes-256-gcm';
@@ -33,7 +33,7 @@ export interface CryptoProvider {
   decrypt(cipher: string): string;
 }
 
-const localProvider: CryptoProvider = {
+export const localCryptoProvider: CryptoProvider = {
   encrypt(plain: string): string {
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv(ALGO, masterKey(), iv);
@@ -61,7 +61,7 @@ function provider(): CryptoProvider {
   if (env.crypto.provider === 'aws-kms') {
     throw new Error('CRYPTO_PROVIDER=aws-kms 이지만 KMS provider 가 주입되지 않았습니다.');
   }
-  return localProvider;
+  return localCryptoProvider;
 }
 
 export function encrypt(plain: string): string {

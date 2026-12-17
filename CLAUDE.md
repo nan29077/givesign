@@ -551,3 +551,20 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - **후원자 화면 용어**: 후원자가 정하는 이름은 "표시 이름"(오류 문구 포함, `닉네임` 을 쓰지 않는다 — 폼 필드 이름 `nickname` 은 그대로). 마이페이지·확인 화면은 "후원 금액·후원 한도·후원 차단·누적 후원·후원 일시". "결제수단·결제 PIN·결제사·내통장결제" 와 결제사 모의 화면, 서비스 계층의 "결제는 진행되지 않았습니다" 류 안내 문구는 그대로 둔다.
 - **현물 영수증 발급(`issueInKindReceiptTx`)은 관계를 차례로 읽는다.** 트랜잭션 안에서 형제 관계 3개 이상을 `include` 로 한꺼번에 읽으면 Prisma 가 같은 연결에 쿼리를 동시에 보내 pg 폐기 예정 경고가 난다. 트랜잭션 안에서는 형제 include 를 2개 이하로 두거나 차례로 읽는다.
 - **점검 방법(되풀이할 것)**: ① 역할별 전체 화면 순회(상태 코드·콘솔 오류·깨진 이미지·모바일 가로 넘침·코드값 노출·라벨 없는 입력칸) ② 모든 동적 경로·목록 화면에 잘못된 값 넣기(5xx 0건이어야 한다) ③ 시계를 1월 초·1월 말로 옮긴 전체 테스트(임시 설정 파일로만, 끝나면 지운다).
+
+## 2026-12-17 전체 점검 조치 (외부 API 연동 기반)
+
+테스트 `tests/fixes-2026-12-17.test.ts`, 화면 흐름 `e2e/fixes-2026-12-17-e2e.mjs`. 보고서 `docs/2026-12-17_전체점검_조치보고서.md`. 마이그레이션 없음. 의존성 추가 `@aws-sdk/client-kms`.
+
+- **공급자 값은 `PROVIDER_VALUES`(env.ts) 한 곳.** 구현된 값만 적는다. 오타·미구현 값(`PLANNED_PROVIDER_VALUES` — 계약 후 구현)은 운영 부팅 거부(`providerValueProblems`), 그 밖의 환경은 부팅 경고. 새 공급자를 구현하면 이 표와 관리자 준비 현황(`integration-readiness.ts`)을 함께 고친다. `MT_PROVIDER=coolsms` 키 누락·`MT_PROVIDER=emma` + EMMA 꺼짐도 운영 부팅 거부.
+- **외부 연동 준비 현황**(`/admin/system`, `services/integration-readiness.ts`): 연동별 상태(연동됨·설정 필요·모의·꺼짐·수동 처리·구현 대기)·남은 설정·공급자에 등록할 주소. 설정과 어댑터 `info()` 만 읽는다(외부 호출·DB·비밀값 없음).
+- **결제창·인증창 복귀 지점**은 `src/server/provider-return.ts`(GET 쿼리 + POST 폼/JSON 을 한 객체로, 이동은 우리 주소로만)를 쓰고, 공급자 값 해석은 어댑터만 한다. 복귀 처리기는 공급자를 바꿔도 고치지 않는다.
+  - 헥토 계좌 등록: `/api/payments/hecto/return`. 결제창 `callbackUrl` 은 `hectoRegistrationCallbackUrl`(`HECTO_CALLBACK_URL` 또는 기본 경로 + `t`=링크 토큰·`rid`=등록번호). 결제창 값 이름은 `HECTO_SPEC.registrationReturn`. 처리기는 아무것도 확정하지 않고 `/r/{t}/complete?registrationId&authNo`(실패면 `fail=1`)로 넘긴다 — 빌키 발급·소유자 대조는 그 화면(`completeRegistration`). `HECTO_CALLBACK_URL` 은 선택(절대 주소가 아니면 무시).
+  - 카드: `/api/payments/card/return?c=<결제 건>&s=<서명>`(`cardReturnSignature` — 세션 비밀 HMAC). `CardPaymentAdapter.createCheckout` 은 `returnUrl` 을 받고, `parseReturn(params)` 가 승인 재료·취소를 읽는다. 승인 재료가 없으면 출금 없는 실패. 모의 세션은 여기로 끝내지 않는다(`MOCK_RETURN`). 결과 화면 `/pay/card/result?code=`(결제 정보를 주소에 싣지 않는다).
+  - 본인인증: `/api/identity/return?req=<요청 토큰>`(`identityReturnUrl`). 나머지 값은 그대로 `fetchResult` 에. mock 공급자는 서버 복귀로 끝내지 않는다. 로컬이 아닌 환경에서 mock 본인인증은 그 단계가 본인인증을 요구할 때만 시작한다.
+- **지급대행 `PAYOUT_PROVIDER=manual`**(계약 전 운영): 자동 지급·재시도는 회차를 만들지 않고 건너뛴다(`MANUAL_PAYOUT_REASON`). 관리자가 지급 파일로 보낸 뒤 지급 완료를 기록한다. 자동 지급은 **회차를 만들기 전에** 어댑터를 고른다(미구현 공급자가 승인된 고아 회차를 남기지 않게).
+- **카카오·네이버 로그인 실연동**(`adapters/social`, 공개 OAuth 규격). 기관 후원 회원 로그인에서만 쓴다. 통합 계정 소셜 로그인(`/api/auth/social/[provider]`)은 콜백의 통합 계정 분기가 없어 `UNIFIED_SOCIAL_LOGIN_ENABLED=false` 로 공급자에 보내지 않는다. 카카오 이메일은 유효·인증된 것만. 접근 토큰은 저장하지 않는다.
+- **AWS KMS 암호화**(`crypto-provider.ts`): KMS 로 감싼 데이터키(`CRYPTO_KMS_DATA_KEYS="id=base64,..."`, `CRYPTO_KMS_ACTIVE_KEY_ID`)를 부팅 때 `kms:Decrypt` 로 풀어 메모리에서만 쓴다(암복호화는 동기). 암호문 `v1:kms:<id>:iv:tag:ct`. 암호화 문맥 `{app:'givesign', purpose:'field-encryption', keyId}`. 키 만들기 `tools/kms-data-key.ts`. 키 교체는 새 키 추가 + 활성 ID 이동(옛 키는 남긴다). `v1:local` 암호문은 `CRYPTO_MASTER_KEY` 가 있을 때만 읽는다. `localCryptoProvider` 는 crypto.ts 가 내보낸다.
+- **환경변수 빈 값("")은 기본값**: `env.num`, `DB_POOL_MAX`·`DB_CONNECT_TIMEOUT_MS`(db.ts `positiveIntEnv`), `OUTBOUND_COALESCE_MINUTES`. 숫자 환경변수를 `Number(process.env.X ?? n)` 으로 읽지 않는다(빈 값이 0 이 된다). `.env.example` 의 선택 조정값은 주석으로 둔다. 예시의 `${APP_BASE_URL}` 이 펼쳐지지 않은 채 남으면 부팅 경고.
+- **서버에서 "올해"는 `kstYear()`**(datetime.ts). `new Date().getFullYear()` 는 UTC 서버에서 1월 1일 0~9시에 지난해다.
+- `useRedirectingAction` 은 기다리는 사이 경로가 바뀌었으면 이동하지 않는다.

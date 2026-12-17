@@ -10,6 +10,7 @@ import { env } from '@/lib/env';
 import { formatNumber } from '@/lib/money';
 import { formatKst } from '@/lib/datetime';
 import { moResultLabel } from '@/lib/labels';
+import { integrationReadiness, readinessProblems, READINESS_STATE_LABEL, type ReadinessState } from '@/server/services/integration-readiness';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,6 +78,12 @@ export default async function AdminSystemPage() {
   ];
 
   const signatureFailures = webhooks.filter((w) => !w.signatureOk).length;
+  // 2026-12-17 점검 F-9: 외부 연동 준비 현황(설정·어댑터에서만 읽는다 — 외부 호출·비밀값 없음)
+  const readiness = integrationReadiness();
+  const providerIssues = readinessProblems();
+  const stateTone: Record<ReadinessState, 'success' | 'danger' | 'warning' | 'neutral' | 'brand'> = {
+    live: 'success', missing: 'danger', mock: 'warning', off: 'neutral', manual: 'brand', unimplemented: 'neutral',
+  };
 
   return (
     <>
@@ -124,6 +131,50 @@ export default async function AdminSystemPage() {
             <DataRow label="APP_BASE_URL" value={env.baseUrl} />
             <DataRow label="MO 허용 IP" value={env.mo.allowedIps.length > 0 ? env.mo.allowedIps.join(', ') : '미설정'} />
           </Card>
+        </section>
+
+        <section>
+          <SectionTitle
+            title="외부 연동 준비 현황"
+            description="계약·심사가 끝난 연동을 켤 때 넣어야 할 설정과 공급자 콘솔에 등록할 주소입니다. 서버 설정에서만 읽으며 비밀값은 표시하지 않습니다."
+          />
+          {providerIssues.problems.length > 0 ? (
+            <div className="mb-3">
+              <Notice tone={providerIssues.blocking ? 'danger' : 'warning'} title={providerIssues.blocking ? '운영 부팅을 막는 공급자 설정' : '확인이 필요한 공급자 설정'}>
+                <ul className="list-disc pl-4">
+                  {providerIssues.problems.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </Notice>
+            </div>
+          ) : null}
+          <Table className="min-w-[860px]">
+            <thead>
+              <tr>
+                <Th>구분</Th>
+                <Th>연동</Th>
+                <Th>상태</Th>
+                <Th>설정</Th>
+                <Th>남은 일</Th>
+                <Th>공급자에 등록할 주소</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {readiness.map((r) => (
+                <tr key={`${r.group}-${r.name}`}>
+                  <Td className="whitespace-nowrap">{r.group}</Td>
+                  <Td className="whitespace-nowrap">{r.name}</Td>
+                  <Td>
+                    <Badge tone={stateTone[r.state]}>{READINESS_STATE_LABEL[r.state]}</Badge>
+                  </Td>
+                  <Td className="font-mono text-[12px]">{r.setting}</Td>
+                  <Td className="max-w-[260px] break-words text-[12.5px]">{r.todo.length ? r.todo.join(' · ') : '-'}</Td>
+                  <Td className="max-w-[300px] break-all font-mono text-[12px]">{r.callbacks.length ? r.callbacks.map((u) => <div key={u}>{u}</div>) : '-'}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         </section>
 
         <section>

@@ -16,6 +16,14 @@ export function kstDateKey(date = new Date()): string {
   return `${k.getUTCFullYear()}-${String(k.getUTCMonth() + 1).padStart(2, '0')}-${String(k.getUTCDate()).padStart(2, '0')}`;
 }
 
+/**
+ * KST 기준 연도 (2026-12-17 점검 F-8). 서버 시간대가 UTC 이면 `new Date().getFullYear()` 는
+ * 1월 1일 0~9시(KST)에 지난해를 돌려준다(귀속 연도 상한·기본 연도가 하루 아침 동안 어긋난다).
+ */
+export function kstYear(date = new Date()): number {
+  return toKst(date).getUTCFullYear();
+}
+
 /** KST 기준 YYYY-MM */
 export function kstMonthKey(date = new Date()): string {
   const k = toKst(date);

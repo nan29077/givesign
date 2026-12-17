@@ -149,8 +149,10 @@ export async function startRegistration(input: {
   const session = await adapter.createRegistrationSession({
     payerRef: registration.id,
     returnUrl: `${env.baseUrl}/r/${input.token}/complete`,
-    notifyUrl: `${env.baseUrl}/api/payments/notify`,
+    // 2026-12-17 점검 F-1: 예전 값(/api/payments/notify)은 없는 경로였다. 계좌 등록은 별도 통지가 없어 복귀 지점과 같게 둔다.
+    notifyUrl: `${env.baseUrl}/api/payments/hecto/return`,
     method,
+    callbackParams: { linkToken: input.token, registrationId: registration.id },
   });
   if (!session.ok || !session.data) throw new Error(session.message ?? '결제창 생성에 실패했습니다.');
 

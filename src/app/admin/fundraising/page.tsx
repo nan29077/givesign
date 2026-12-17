@@ -14,7 +14,7 @@ import { campaignProgress, campaignStatusLabel } from '@/lib/fundraising';
 import { moCommandKind } from '@/lib/mo-commands';
 import { PAID_STATUSES } from '@/components/studio/shared';
 import { ORG_TYPE_LABEL } from '@/components/studio/organization-info-form';
-import { formatKst, kstDateKey } from '@/lib/datetime';
+import { formatKst, kstDateKey, kstYear } from '@/lib/datetime';
 import { formatNumber, formatWon } from '@/lib/money';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +40,7 @@ export default async function AdminFundraisingPage({ searchParams }: { searchPar
     prisma.campaign.count({ where: { status: { not: 'ARCHIVED' } } }),
     prisma.campaign.count({ where: { status: 'ACTIVE' } }),
     prisma.recurringDonation.aggregate({ where: { status: 'ACTIVE' }, _count: { _all: true }, _sum: { amount: true } }),
-    prisma.donationReceipt.aggregate({ where: { status: 'ISSUED', taxYear: new Date().getFullYear() }, _count: { _all: true }, _sum: { totalAmount: true } }),
+    prisma.donationReceipt.aggregate({ where: { status: 'ISSUED', taxYear: kstYear() }, _count: { _all: true }, _sum: { totalAmount: true } }),
     prisma.merchantProfile.findMany({ where: { status: 'APPROVED' }, orderBy: { createdAt: 'desc' }, take: 200, include: { donationPage: { select: { published: true } } } }),
   ]);
 
@@ -51,7 +51,7 @@ export default async function AdminFundraisingPage({ searchParams }: { searchPar
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="모금 중 캠페인" value={`${formatNumber(activeCampaigns)}개`} sub={`전체 ${formatNumber(campaignCount)}개`} tone="brand" />
         <StatTile label="진행 중 정기후원" value={`${formatNumber(recurringAgg._count._all)}건`} sub={`월 ${formatWon(recurringAgg._sum.amount ?? 0n)}`} />
-        <StatTile label={`${new Date().getFullYear()}년 발급 영수증`} value={`${formatNumber(receiptAgg._count._all)}장`} sub={formatWon(receiptAgg._sum.totalAmount ?? 0n)} />
+        <StatTile label={`${kstYear()}년 발급 영수증`} value={`${formatNumber(receiptAgg._count._all)}장`} sub={formatWon(receiptAgg._sum.totalAmount ?? 0n)} />
         <StatTile label="승인 기관" value={`${formatNumber(orgs.length)}곳`} sub={`후원페이지 공개 ${orgs.filter((o) => o.donationPage?.published).length}곳`} />
       </div>
 
@@ -165,7 +165,7 @@ async function RecurringTab() {
 }
 
 async function ReceiptsTab() {
-  const year = new Date().getFullYear();
+  const year = kstYear();
   const [byOrg, recent, exportsRecent] = await Promise.all([
     prisma.donationReceipt.groupBy({ by: ['merchantId', 'status'], where: { taxYear: year }, _count: { _all: true }, _sum: { totalAmount: true } }),
     prisma.donationReceipt.findMany({ orderBy: { issuedAt: 'desc' }, take: 50, include: { merchant: { select: { displayName: true } } } }),
